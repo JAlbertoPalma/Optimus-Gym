@@ -18,13 +18,37 @@ export function sumarDias(fecha: string, dias: number): string {
   return new Date(Date.UTC(a, m - 1, d + dias)).toISOString().slice(0, 10);
 }
 
+/** Día de la semana ISO de una fecha 'AAAA-MM-DD': 1 = lunes … 7 = domingo. */
+export function diaSemanaIso(fecha: string): number {
+  const [a, m, d] = fecha.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1, d)).getUTCDay() || 7; // getUTCDay: 0 = domingo
+}
+
 /**
- * ¿Se puede vender el plan en la fecha "hoy"? Algunos planes solo se venden ciertos días del mes
- * (tipo_membresia.dias_disponibles, ej. [1, 15]); null o vacío = todos los días.
+ * ¿Se puede vender el plan en la fecha "hoy"? Se deben cumplir las dos reglas:
+ *  - días del MES (tipo_membresia.dias_disponibles, ej. [1, 15]); null o vacío = todos.
+ *  - días de la SEMANA (tipo_membresia.dias_semana, CU-03, 1 = lunes … 7 = domingo); null o vacío = todos.
  */
-export function planDisponibleEn(diasDisponibles: number[] | null, hoy: string): boolean {
-  if (!diasDisponibles || !diasDisponibles.length) return true;
-  return diasDisponibles.includes(Number(hoy.slice(8, 10)));
+export function planDisponibleEn(diasDisponibles: number[] | null, hoy: string, diasSemana: number[] | null = null): boolean {
+  if (diasDisponibles?.length && !diasDisponibles.includes(Number(hoy.slice(8, 10)))) return false;
+  if (diasSemana?.length && !diasSemana.includes(diaSemanaIso(hoy))) return false;
+  return true;
+}
+
+export const NOMBRES_DIAS = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+
+/** Texto para el usuario. Ej.: "se vende los días 1 y 15 del mes; lunes a viernes". */
+export function describirDiasVenta(diasDisponibles: number[] | null, diasSemana: number[] | null): string {
+  const partes: string[] = [];
+  if (diasDisponibles?.length) partes.push(`se vende los días ${[...diasDisponibles].sort((a, b) => a - b).join(', ').replace(/, (\d+)$/, ' y $1')} del mes`);
+  const sem = [...(diasSemana ?? [])].sort((a, b) => a - b);
+  if (sem.length && sem.length < 7) {
+    const consecutivos = sem.every((d, i) => i === 0 || d === sem[i - 1] + 1);
+    partes.push(consecutivos && sem.length > 2
+      ? `de ${NOMBRES_DIAS[sem[0] - 1]} a ${NOMBRES_DIAS[sem[sem.length - 1] - 1]}`
+      : `solo ${sem.map((d) => NOMBRES_DIAS[d - 1]).join(', ').replace(/, ([^,]+)$/, ' y $1')}`);
+  }
+  return partes.length ? partes.join('; ') : 'todos los días';
 }
 
 export type TipoVigencia = 'NUEVA' | 'REEMPLAZO' | 'REACTIVACION';

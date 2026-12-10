@@ -31,7 +31,9 @@ body {
 /* ---------- Estructura ---------- */
 .contenedor { display: flex; min-height: 100vh; }
 .lateral { width: 190px; flex-shrink: 0; background: var(--lateral); color: #c9d1da; position: sticky; top: 0; height: 100vh; }
-.usuario { padding: 14px 16px 18px; }
+.marca { padding: 18px 16px 4px; }
+.marca img { display: block; width: 100%; max-width: 158px; height: auto; }
+.usuario { padding: 6px 16px 18px; }
 .usuario-nombre { color: #fff; font-weight: 700; font-size: 15px; }
 .usuario-rol { color: #8d98a5; font-size: 12px; }
 .lateral nav { display: flex; flex-direction: column; }

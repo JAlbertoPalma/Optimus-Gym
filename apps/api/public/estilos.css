@@ -1,132 +1,89 @@
-/* OptimusGym · Demo CU-02 Administrar Clientes · estilos de la interfaz (sin framework). */
-:root {
-  --color-fondo: #0f1720;
-  --color-tarjeta: #18222e;
-  --color-texto: #e8eef5;
-  --color-texto-secundario: #8fa3b8;
-  --color-acento: #ff6b1a;
-  --color-exito: #2ecc71;
-  --color-error: #ff5c5c;
-  --color-borde: #2a3a4b;
-}
+/* Optimus Gym · CU-02 Administrar Clientes. Se carga DESPUÉS de c1.css y usa sus mismos colores,
+   para que la pantalla de clientes se vea igual que el resto del sistema (tarjetas blancas, acento naranja).
+   Aquí solo están las clases que dibuja app.js. */
 
-* { box-sizing: border-box; }
-
-body {
-  margin: 0;
-  font: 15px system-ui, sans-serif;
-  background: var(--color-fondo);
-  color: var(--color-texto);
-}
-
-header {
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--color-borde);
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  flex-wrap: wrap;
-}
-.logo { color: var(--color-acento); font-size: 20px; font-weight: bold; }
-.subtitulo { color: var(--color-texto-secundario); }
-header nav { margin-left: auto; display: flex; gap: 8px; }
-
-main { max-width: 1000px; margin: auto; padding: 20px; }
-
-section {
-  background: var(--color-tarjeta);
-  border: 1px solid var(--color-borde);
-  border-radius: 12px;
-  padding: 18px;
-  margin-bottom: 16px;
-}
-
-h2 { margin: 0 0 12px; font-size: 18px; }
-h3 { margin: 16px 0 8px; font-size: 14px; color: var(--color-texto-secundario); }
-
-label { display: block; font-size: 12px; color: var(--color-texto-secundario); margin: 10px 0 4px; }
-
-input, select, textarea {
-  width: 100%;
-  padding: 9px;
-  border-radius: 8px;
-  border: 1px solid var(--color-borde);
-  background: var(--color-fondo);
-  color: var(--color-texto);
-  font: inherit;
-}
-textarea { resize: vertical; min-height: 60px; }
-
-.fila-dos-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* ---------- Tarjetas (cada pantalla de app.js es una <section>) ---------- */
+#app section { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px 18px; margin-bottom: 16px; }
+#app h2 { margin: 0 0 12px; font-size: 16px; }
+h3 { margin: 18px 0 6px; font-size: 12px; color: var(--texto-secundario); text-transform: uppercase; letter-spacing: .4px; }
+small { color: var(--texto-secundario); display: block; margin-top: 8px; }
+.fila-dos-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 @media (max-width: 640px) { .fila-dos-campos { grid-template-columns: 1fr; } }
-
-button {
-  margin-top: 6px;
-  padding: 10px 14px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--color-acento);
-  color: #fff;
-  font-weight: 600;
-  cursor: pointer;
-}
-button:disabled { opacity: 0.5; cursor: progress; }
-button.secundario { background: #2a3a4b; }
-button.peligro { background: #8a2b2b; }
-a.boton-enlace {
-  display: inline-block;
-  padding: 9px 14px;
-  border-radius: 8px;
-  background: #2a3a4b;
-  color: var(--color-texto);
-  text-decoration: none;
-  font-weight: 600;
-}
-
-/* Mensaje de negocio (éxito/error) por pantalla */
-.mensaje { margin-top: 12px; padding: 10px; border-radius: 8px; display: none; }
-.mensaje.visible { display: block; }
-.mensaje-exito { background: #1b3a2a; color: var(--color-exito); }
-.mensaje-error { background: #3a1f1f; color: var(--color-error); }
-
-/* Error por campo (debajo de cada input) */
-.error-campo { color: var(--color-error); font-size: 12px; margin-top: 4px; min-height: 0; }
-
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--color-borde); font-size: 13px; }
-th { color: var(--color-texto-secundario); }
-tbody tr { cursor: pointer; }
-tbody tr:hover { background: #1e2a38; }
-
-.etiqueta-estatus { padding: 2px 8px; border-radius: 99px; font-size: 11px; background: #223; }
-.etiqueta-estatus.inactivo { background: #3a1f1f; color: var(--color-error); }
-.etiqueta-estatus.activo { background: #1b3a2a; color: var(--color-exito); }
-
-.barra-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
-.barra-filtros > div { flex: 1; min-width: 160px; }
-.chip {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 12px; color: var(--color-texto-secundario);
-}
-
-small { color: var(--color-texto-secundario); }
-.vacio { color: var(--color-texto-secundario); padding: 16px 0; }
+.barra-filtros > div:first-child { flex: 1; min-width: 220px; }
 .dato { margin: 4px 0; }
-.dato span { color: var(--color-texto-secundario); }
+.dato span { color: var(--texto-secundario); }
 
-/* Ventana modal (editar, enrolar, baja) */
-.fondo-modal {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.6);
-  display: flex; align-items: flex-start; justify-content: center;
-  padding: 24px; overflow: auto; z-index: 10;
+/* ---------- Botones: <button> es la acción principal; .secundario y .peligro como en el resto ---------- */
+#app button, .modal button { background: var(--acento); color: #fff; }
+#app button:hover:not(:disabled), .modal button:hover:not(:disabled) { background: var(--acento-oscuro); }
+#app button.secundario, .modal button.secundario { background: var(--blanco); color: var(--texto); border: 1px solid var(--borde); }
+#app button.secundario:hover:not(:disabled), .modal button.secundario:hover:not(:disabled) { background: #f3f4f6; }
+#app button.peligro, .modal button.peligro { background: var(--rojo); }
+a.boton-primario, #app a.boton-enlace, .modal a.boton-enlace {
+  display: inline-block; text-decoration: none; font-weight: 600; border-radius: 6px; padding: 9px 16px;
 }
-.modal {
-  background: var(--color-tarjeta);
-  border: 1px solid var(--color-borde);
-  border-radius: 12px;
-  padding: 20px;
-  width: 100%; max-width: 520px;
-}
-.modal-encabezado { display: flex; justify-content: space-between; align-items: center; }
-.modal .acciones { display: flex; gap: 8px; margin-top: 14px; }
-.cerrar { background: none; color: var(--color-texto-secundario); font-size: 20px; padding: 0 6px; margin: 0; }
+a.boton-primario { background: var(--acento); color: #fff; }
+a.boton-primario:hover { background: var(--acento-oscuro); }
+#app a.boton-enlace, .modal a.boton-enlace { background: var(--blanco); color: var(--texto); border: 1px solid var(--borde); }
+#app a.boton-enlace:hover, .modal a.boton-enlace:hover { background: #f3f4f6; text-decoration: none; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+
+/* ---------- Mensajes de la API (éxito / error), con el mismo aspecto que .aviso ---------- */
+.mensaje { display: none; margin-top: 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid transparent; }
+.mensaje.visible { display: block; }
+.mensaje-exito { background: var(--verde-suave); color: #155f35; border-color: #b8dfc7; }
+.mensaje-error { background: var(--rojo-suave); color: #8a1f1f; border-color: #f1b9b9; }
+
+/* ---------- Tabla de clientes (igual que .tabla) ---------- */
+#app table { width: 100%; border-collapse: collapse; background: var(--blanco); }
+#app th { text-align: left; font-size: 12px; color: var(--texto-secundario); text-transform: uppercase; letter-spacing: .4px; padding: 9px 10px; border-bottom: 1px solid var(--borde); }
+#app td { padding: 9px 10px; border-bottom: 1px solid #edf0f2; }
+#app tbody tr { cursor: pointer; }
+#app tbody tr:hover { background: var(--acento-suave); }
+.etiqueta-estatus { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #eceff2; color: #59636e; }
+.etiqueta-estatus.activo { background: var(--verde-suave); color: var(--verde); }
+.etiqueta-estatus.inactivo { background: var(--rojo-suave); color: var(--rojo); }
+
+/* ---------- Ventanas (editar, enrolar, baja) ---------- */
+.fondo-modal { position: fixed; inset: 0; background: rgba(10, 16, 22, .55); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow: auto; z-index: 100; }
+.fondo-modal .modal { max-width: 560px; }
+.modal-encabezado { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.modal-encabezado h2 { margin: 0; font-size: 19px; }
+.modal button.cerrar { background: none; color: var(--texto-secundario); font-size: 22px; padding: 0 6px; }
+.modal button.cerrar:hover { background: none; color: var(--texto); }
+
+/* ---------- Huellas en el alta: una fila por dedo (índices obligatorios + opcionales) ---------- */
+.nota-huellas { color: var(--texto-secundario); margin: 0 0 10px; }
+.lista-dedos { display: grid; gap: 8px; }
+.fila-dedo { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 6px; background: var(--campo); }
+.fila-dedo.capturada { border-color: #b8dfc7; background: var(--verde-suave); }
+.fila-dedo canvas { width: 60px; height: 48px; image-rendering: pixelated; background: #11181f; border-radius: 4px; flex-shrink: 0; }
+.fila-dedo .info-dedo { flex: 1; min-width: 0; }
+#app .fila-dedo button, .modal .fila-dedo button { margin: 0; }
+.estado-dedo { color: var(--texto-secundario); font-size: 13px; }
+.fila-dedo.capturada .estado-dedo { color: var(--verde); font-weight: 600; }
+.obligatorio, .opcional { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-left: 4px; }
+.obligatorio { background: var(--acento-suave); color: var(--acento-oscuro); }
+.opcional { background: #eceff2; color: #59636e; }
+.agregar-dedo { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.agregar-dedo select { width: auto; min-width: 200px; }
+.estado-lector { margin-top: 10px; padding: 9px 12px; border-radius: 6px; border: 1px solid #c8d8ef; background: #eaf1fb; color: #1e3a5f; }
+.estado-lector.exito { background: var(--verde-suave); color: #155f35; border-color: #b8dfc7; }
+.estado-lector.error { background: var(--rojo-suave); color: #8a1f1f; border-color: #f1b9b9; }
+
+/* ---------- Ficha del cliente: código de 5 dígitos y datos en grande ---------- */
+.ficha-encabezado { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; padding-bottom: 14px; border-bottom: 1px solid var(--borde); }
+#app .ficha-nombre { font-size: 26px; font-weight: 800; margin: 0 0 6px; }
+.codigo-cliente { text-align: right; background: var(--acento-suave); border: 1px solid #f5c9a8; border-radius: var(--radio); padding: 10px 18px; }
+.codigo-cliente span { display: block; font-size: 12px; font-weight: 700; color: var(--acento-oscuro); text-transform: uppercase; letter-spacing: .5px; }
+.codigo-cliente strong { display: block; font-size: 44px; line-height: 1.1; font-weight: 800; letter-spacing: 4px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.ficha-columnas { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+@media (max-width: 860px) { .ficha-columnas { grid-template-columns: 1fr; } .codigo-cliente { text-align: left; } }
+.datos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; }
+.datos .dato { margin: 0; }
+.datos .dato span { display: block; font-size: 12px; color: var(--texto-secundario); text-transform: uppercase; letter-spacing: .4px; }
+.datos .dato strong { display: block; font-size: 16px; font-weight: 600; color: var(--texto); overflow-wrap: anywhere; }
+.registro-exitoso { background: var(--verde-suave); border: 1px solid #b8dfc7; color: #155f35; border-radius: var(--radio); padding: 14px 18px; margin-bottom: 16px; font-weight: 700; font-size: 16px; }
+.registro-exitoso .codigo-asignado { font-size: 18px; margin-top: 4px; }
+.registro-exitoso .codigo-asignado strong { font-size: 40px; letter-spacing: 4px; margin-left: 8px; vertical-align: middle; color: #0f4a28; font-variant-numeric: tabular-nums; }
+.registro-exitoso small { color: #2d6b45; font-weight: 400; margin-top: 2px; }

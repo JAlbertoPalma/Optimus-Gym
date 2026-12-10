@@ -1,6 +1,14 @@
 // MANEJO DE ERRORES de toda la API. Se activa en main.ts con app.useGlobalFilters(new FiltroErrores()).
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 
+/** ¿El error es porque PostgreSQL no está disponible? Sin conexión, el driver lanza errores de red
+ *  (ECONNREFUSED…), códigos de clase 08 / 57P0x, o un error SIN código («Connection terminated unexpectedly»). */
+export function esErrorDeConexion(e: any): boolean {
+  const codigo = String(e?.code ?? '');
+  if (['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P03'].includes(codigo) || codigo.startsWith('08')) return true;
+  return /Connection terminated|timeout exceeded when trying to connect/i.test(String(e?.message ?? ''));
+}
+
 // Error "esperado" de una regla de negocio (dato inválido, duplicado, etc.).
 // Los servicios lo lanzan con: throw new ErrorNegocio('CODIGO', 'Mensaje', estadoHttp, campos, extra)
 //  - codigo: identificador fijo para que el frontend sepa qué pasó (ej. 'DUPLICADO')
@@ -41,7 +49,12 @@ export class FiltroErrores implements ExceptionFilter {
       const mensaje = estadoExpress === 413 ? 'La petición es demasiado grande' : 'La petición no tiene un formato válido';
       return res.status(estadoExpress).json({ codigo: 'PETICION_INVALIDA', mensaje });
     }
-    // 4) Cualquier otro error inesperado: se imprime en la consola del servidor,
+    // 4) PostgreSQL no responde (servicio detenido, sin red): 503 con un mensaje que el usuario entienda.
+    //    CU-01 FA-05 y CU-03 FA-06 / CU-10 FA-04 lo muestran tal cual. CU-04 tiene su propio mensaje (ventas.service.ts).
+    if (esErrorDeConexion(e)) {
+      return res.status(503).json({ codigo: 'BD_NO_DISPONIBLE', mensaje: 'No hay conexión con la base de datos. Intenta de nuevo; si persiste, avisa al administrador.' });
+    }
+    // 5) Cualquier otro error inesperado: se imprime en la consola del servidor,
     //    pero al usuario solo se le da un mensaje genérico (no se exponen detalles internos)
     console.error(e);
     return res.status(500).json({ codigo: 'ERROR_INTERNO', mensaje: 'Error interno del servidor' });

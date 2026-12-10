@@ -9,10 +9,9 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { CifradoService } from '../comun/cifrado.service';
 import { ErrorNegocio } from '../comun/errores';
-import { SesionDemoService } from '../comun/sesion-demo.service';
-import { CALIDAD_MINIMA, ComparadorHuellasService, UMBRAL_DUPLICADO } from '../huellas/comparador-huellas.service';
+import { CALIDAD_MINIMA, ComparadorHuellasService } from '../huellas/comparador-huellas.service';
 import { ActualizarClienteDto, DarDeBajaDto } from './gestionar-cliente.dto';
-import { HuellaDto, RegistrarClienteDto } from './registrar-cliente.dto';
+import { DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO, HuellaDto, NOMBRES_DEDOS, RegistrarClienteDto } from './registrar-cliente.dto';
 
 // O-04: letras con acento y su equivalente sin acento (misma posición en ambas cadenas).
 // Se usan en SQL (translate) y en TypeScript (normalizarTexto) para que los dos lados coincidan.
@@ -34,32 +33,49 @@ export class ClientesService {
     private readonly ds: DataSource, // conexión a la BD (configurada en app.module.ts)
     private readonly cifrado: CifradoService, // comun/cifrado.service.ts
     private readonly comparador: ComparadorHuellasService, // huellas/comparador-huellas.service.ts
-    private readonly sesion: SesionDemoService, // comun/sesion-demo.service.ts
   ) {}
 
   /** OP-CU02-01 registrarCliente (FB-01 y flujos alternativos FA-01, FA-02, FA-05, FA-06, FA-08). */
   // Orden: primero todas las validaciones (si una falla se lanza un error y se detiene todo),
   // y al final, solo si todo pasó, se guarda en la base de datos.
-  async registrarCliente(dto: RegistrarClienteDto) {
-    // Empleado que hace el registro; se guarda en la bitácora de auditoría
-    const idEmpleado = await this.sesion.idEmpleadoActual();
+  // idEmpleado: quien hace el registro (sesión de CU-01); se guarda en la bitácora de auditoría.
+  async registrarCliente(dto: RegistrarClienteDto, idEmpleado: number) {
 
     // FA-06: reglas de datos (el formato ya lo validó el DTO; aquí se revisa que la fecha tenga sentido)
     this.validarFechaNacimiento(dto.fechaNacimiento);
 
-    // FA-08: alta sin huella exige motivo
-    if (!dto.huella && !dto.observacionesAcceso?.trim())
+    // FA-08: alta sin huella ("Registrar sin huella") exige motivo
+    const huellas = dto.huellas ?? [];
+    if (!huellas.length && !dto.observacionesAcceso?.trim())
       throw new ErrorNegocio('MOTIVO_REQUERIDO', 'Sin huella, debes registrar el motivo en Observaciones de acceso', 422,
         { observacionesAcceso: 'Obligatorio cuando no se enrola huella' });
 
-    // FA-02: calidad mínima (valor de CALIDAD_MINIMA en .env, 70 por defecto)
-    let plantilla: Buffer | undefined; // Buffer = arreglo de bytes en Node.js
-    if (dto.huella) {
-      if (dto.huella.calidad < CALIDAD_MINIMA())
-        throw new ErrorNegocio('CALIDAD_INSUFICIENTE', `La calidad de la huella (${dto.huella.calidad}) es menor a ${CALIDAD_MINIMA()}. Vuelve a capturar.`, 422);
-      // Convierte el texto Base64 que mandó index.html de vuelta a bytes
-      plantilla = Buffer.from(dto.huella.plantillaBase64, 'base64');
-      if (!plantilla.length) throw new ErrorNegocio('DATOS_INVALIDOS', 'Plantilla de huella vacía', 422);
+    // Con huellas: los dos índices son obligatorios, sin dedos repetidos, y cada una con calidad mínima (FA-02)
+    const plantillas: { dedo: number; calidad: number; bytes: Buffer }[] = [];
+    if (huellas.length) {
+      const dedos = huellas.map((h) => h.dedo);
+      const faltan = [DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO].filter((d) => !dedos.includes(d));
+      if (faltan.length)
+        throw new ErrorNegocio('HUELLAS_OBLIGATORIAS', `Falta capturar: ${faltan.map((d) => NOMBRES_DEDOS[d]).join(' y ')}. Los dos índices son obligatorios.`, 422,
+          { huellas: 'Captura el índice derecho y el índice izquierdo' });
+      const repetido = dedos.find((d, i) => dedos.indexOf(d) !== i);
+      if (repetido) throw new ErrorNegocio('DEDO_REPETIDO', `El dedo ${NOMBRES_DEDOS[repetido]} viene dos veces`, 422);
+      for (const h of huellas) {
+        if (h.calidad < CALIDAD_MINIMA())
+          throw new ErrorNegocio('CALIDAD_INSUFICIENTE', `La calidad de la huella del ${NOMBRES_DEDOS[h.dedo]} (${h.calidad}) es menor a ${CALIDAD_MINIMA()}. Vuelve a capturar.`, 422);
+        // Convierte el texto Base64 que mandó la pantalla de vuelta a bytes
+        const bytes = Buffer.from(h.plantillaBase64, 'base64');
+        if (!bytes.length) throw new ErrorNegocio('DATOS_INVALIDOS', 'Plantilla de huella vacía', 422);
+        const invalida = this.comparador.validar(bytes);
+        if (invalida) throw new ErrorNegocio('DATOS_INVALIDOS', invalida, 422);
+        plantillas.push({ dedo: h.dedo, calidad: h.calidad, bytes });
+      }
+      // El mismo dedo capturado como si fueran dos distintos (p. ej. el índice derecho dos veces)
+      for (let i = 0; i < plantillas.length; i++) for (let j = i + 1; j < plantillas.length; j++) {
+        const a = plantillas[i], b = plantillas[j];
+        if (this.comparador.similitud(a.bytes, b.bytes) >= this.comparador.umbral(a.bytes))
+          throw new ErrorNegocio('MISMA_HUELLA', `Las huellas del ${NOMBRES_DEDOS[a.dedo]} y del ${NOMBRES_DEDOS[b.dedo]} son del mismo dedo. Vuelve a capturarlas.`, 422);
+      }
     }
 
     // FA-01: correo o teléfono ya registrados.
@@ -82,19 +98,24 @@ export class ClientesService {
     // FA-05: huella duplicada (búsqueda 1:N contra plantillas existentes).
     // "1:N" = se compara la huella nueva contra TODAS las guardadas. Como en la BD están cifradas,
     // primero se descifra cada una y luego se mide qué tan parecida es (0 a 100).
-    let enc: { cifrado: Buffer; iv: Buffer } | undefined;
-    if (plantilla) {
+    const cifradas: { dedo: number; calidad: number; formato: string; cifrado: Buffer; iv: Buffer }[] = [];
+    if (plantillas.length) {
       const todas = await this.ds.query(
         `SELECT pb.plantilla_cifrada, pb.vector_inicializacion, p.codigo
            FROM plantilla_biometrica pb JOIN persona p USING (id_persona)
           WHERE pb.activa = true`);
+      // Se descifra cada plantilla guardada UNA vez y se compara contra todas las huellas nuevas
       for (const t of todas) {
-        const sim = this.comparador.similitud(plantilla, this.cifrado.descifrar(t.plantilla_cifrada, t.vector_inicializacion));
-        if (sim >= UMBRAL_DUPLICADO())
-          throw new ErrorNegocio('HUELLA_DUPLICADA', 'Esta huella ya está enrolada en otra persona', 409, undefined,
-            { codigoExistente: t.codigo, similitud: Math.round(sim) });
+        const guardada = this.cifrado.descifrar(t.plantilla_cifrada, t.vector_inicializacion);
+        for (const h of plantillas) {
+          const sim = this.comparador.similitud(h.bytes, guardada);
+          if (sim >= this.comparador.umbral(h.bytes))
+            throw new ErrorNegocio('HUELLA_DUPLICADA', `La huella del ${NOMBRES_DEDOS[h.dedo]} ya está enrolada en otra persona`, 409, undefined,
+              { codigoExistente: t.codigo, similitud: Math.round(sim), dedo: h.dedo });
+        }
       }
-      enc = this.cifrado.cifrar(plantilla); // RE-02: la huella nunca se guarda sin cifrar
+      // RE-02: la huella nunca se guarda sin cifrar
+      for (const h of plantillas) cifradas.push({ dedo: h.dedo, calidad: h.calidad, formato: this.comparador.formato(h.bytes), ...this.cifrado.cifrar(h.bytes) });
     }
 
     // RE-05: transacción atómica.
@@ -103,7 +124,7 @@ export class ClientesService {
     // Dentro de la transacción se usa "m" (el manejador de la transacción) en lugar de "this.ds".
     try {
       return await this.ds.transaction(async (m) => {
-        // 1) Persona: datos generales. RETURNING devuelve el id y el código "OG-00001" que generó la BD.
+        // 1) Persona: datos generales. RETURNING devuelve el id y el código de 5 dígitos ("00001") que generó la BD.
         const [p] = await m.query(
           `INSERT INTO persona (nombres, apellido_paterno, apellido_materno, fecha_nacimiento, sexo, telefono, correo)
            VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id_persona, codigo`,
@@ -117,21 +138,20 @@ export class ClientesService {
         await m.query('INSERT INTO contacto_emergencia (id_persona, nombre, telefono, parentesco) VALUES ($1,$2,$3,$4)',
           [p.id_persona, dto.contactoEmergencia.nombre, dto.contactoEmergencia.telefono, dto.contactoEmergencia.parentesco ?? null]);
         
-        // 4) Huella cifrada (solo si se capturó)
-        if (enc && dto.huella) {
+        // 4) Huellas cifradas (si se capturaron)
+        for (const h of cifradas)
           await m.query(
             `INSERT INTO plantilla_biometrica (id_persona, dedo, plantilla_cifrada, vector_inicializacion, calidad, formato_plantilla, version_sdk)
-             VALUES ($1,$2,$3,$4,$5,'SIMULADO','0')`,
-            [p.id_persona, dto.huella.dedo, enc.cifrado, enc.iv, dto.huella.calidad]);
-        }
+             VALUES ($1,$2,$3,$4,$5,$6,'0')`,
+            [p.id_persona, h.dedo, h.cifrado, h.iv, h.calidad, h.formato]);
         
         // 5) Bitácora: quién dio de alta a quién, y el motivo si fue sin huella
         await m.query(
           `INSERT INTO registro_auditoria (id_empleado, id_persona, accion, motivo, entidad_afectada, id_registro_afectado)
            VALUES ($1,$2,$3,$4,'cliente',$2)`,
-          [idEmpleado, p.id_persona, dto.huella ? 'ALTA_CLIENTE' : 'ALTA_CLIENTE_SIN_HUELLA', dto.huella ? null : dto.observacionesAcceso]);
+          [idEmpleado, p.id_persona, cifradas.length ? 'ALTA_CLIENTE' : 'ALTA_CLIENTE_SIN_HUELLA', cifradas.length ? null : dto.observacionesAcceso]);
         // Esto es lo que recibe index.html como datosRespuesta cuando el registro sale bien
-        return { codigo: p.codigo, idPersona: p.id_persona, huellaEnrolada: !!dto.huella, mensaje: 'Cliente registrado correctamente' };
+        return { codigo: p.codigo, idPersona: p.id_persona, huellaEnrolada: cifradas.length > 0, huellasEnroladas: cifradas.length, mensaje: 'Cliente registrado correctamente' };
       });
     } catch (e: any) {
       // 23505 = código de PostgreSQL para "valor repetido en un campo UNIQUE".
@@ -184,7 +204,7 @@ export class ClientesService {
     if (anio <= 1800) throw invalida('Nadie tiene más de 200 años...');
   }
 
-  /** Carga un cliente por su código visible (OG-00001). Lanza 404 si no existe.
+  /** Carga un cliente por su código visible de 5 dígitos (00001). Lanza 404 si no existe.
    *  Acepta el manejador de una transacción (m) para usarse dentro de ella. */
   private async cargarCliente(codigo: string, m: DataSource | EntityManager = this.ds) {
     const [row] = await m.query(
@@ -222,8 +242,7 @@ export class ClientesService {
 
   /** SF-02 editar datos. Solo toca lo enviado; si nada cambia → 422 SIN_CAMBIOS.
    *  Audita por NOMBRES de los campos modificados, nunca por sus valores. */
-  async actualizarCliente(codigo: string, dto: ActualizarClienteDto) {
-    const idEmpleado = await this.sesion.idEmpleadoActual();
+  async actualizarCliente(codigo: string, dto: ActualizarClienteDto, idEmpleado: number) {
     const c = await this.cargarCliente(codigo);
     if (c.estatus === 'INACTIVO')
       throw new ErrorNegocio('CLIENTE_INACTIVO', 'No se puede editar un cliente inactivo; reactívalo primero', 409);
@@ -328,8 +347,7 @@ export class ClientesService {
 
   /** SF-03 enrolar/reenrolar huella (también FA-04: enrolar a quien se dio de alta sin huella).
    *  Desactiva la plantilla anterior del mismo dedo e inserta la nueva, todo en una transacción. */
-  async enrolarHuella(codigo: string, dto: HuellaDto) {
-    const idEmpleado = await this.sesion.idEmpleadoActual();
+  async enrolarHuella(codigo: string, dto: HuellaDto, idEmpleado: number) {
     const c = await this.cargarCliente(codigo);
     if (c.estatus === 'INACTIVO')
       throw new ErrorNegocio('CLIENTE_INACTIVO', 'No se puede enrolar la huella de un cliente inactivo; reactívalo primero', 409);
@@ -340,6 +358,8 @@ export class ClientesService {
 
     const plantilla = Buffer.from(dto.plantillaBase64, 'base64');
     if (!plantilla.length) throw new ErrorNegocio('DATOS_INVALIDOS', 'Plantilla de huella vacía', 422);
+    const invalida = this.comparador.validar(plantilla);
+    if (invalida) throw new ErrorNegocio('DATOS_INVALIDOS', invalida, 422);
 
     // FA-05: huella duplicada contra plantillas ACTIVAS de OTRAS personas
     const otras = await this.ds.query(
@@ -348,7 +368,7 @@ export class ClientesService {
         WHERE pb.activa = true AND pb.id_persona <> $1`, [c.id_persona]);
     for (const t of otras) {
       const sim = this.comparador.similitud(plantilla, this.cifrado.descifrar(t.plantilla_cifrada, t.vector_inicializacion));
-      if (sim >= UMBRAL_DUPLICADO())
+      if (sim >= this.comparador.umbral(plantilla))
         throw new ErrorNegocio('HUELLA_DUPLICADA', 'Esta huella ya está enrolada en otra persona', 409, undefined,
           { codigoExistente: t.codigo, similitud: Math.round(sim) });
     }
@@ -361,8 +381,8 @@ export class ClientesService {
       if (esRe) await m.query('UPDATE plantilla_biometrica SET activa=false WHERE id_plantilla=$1', [prev[0].id_plantilla]);
       const [ins] = await m.query(
         `INSERT INTO plantilla_biometrica (id_persona, dedo, plantilla_cifrada, vector_inicializacion, calidad, formato_plantilla, version_sdk, activa)
-         VALUES ($1,$2,$3,$4,$5,'SIMULADO','0',true) RETURNING id_plantilla`,
-        [c.id_persona, dto.dedo, enc.cifrado, enc.iv, dto.calidad]);
+         VALUES ($1,$2,$3,$4,$5,$6,'0',true) RETURNING id_plantilla`,
+        [c.id_persona, dto.dedo, enc.cifrado, enc.iv, dto.calidad, this.comparador.formato(plantilla)]);
       await m.query(
         `INSERT INTO registro_auditoria (id_empleado, id_persona, accion, detalle, entidad_afectada, id_registro_afectado)
          VALUES ($1,$2,$3,$4,'plantilla_biometrica',$5)`,
@@ -374,8 +394,7 @@ export class ClientesService {
   }
 
   /** SF-04 dar de baja (lógica): estatus INACTIVO con fecha y motivo. */
-  async darDeBaja(codigo: string, dto: DarDeBajaDto) {
-    const idEmpleado = await this.sesion.idEmpleadoActual();
+  async darDeBaja(codigo: string, dto: DarDeBajaDto, idEmpleado: number) {
     const c = await this.cargarCliente(codigo);
     if (c.estatus === 'INACTIVO') throw new ErrorNegocio('YA_INACTIVO', 'El cliente ya está inactivo', 409);
     await this.ds.transaction(async (m) => {
@@ -389,8 +408,7 @@ export class ClientesService {
   }
 
   /** SF-04 reactivar: estatus ACTIVO; limpia fecha_baja y motivo_baja. */
-  async reactivar(codigo: string) {
-    const idEmpleado = await this.sesion.idEmpleadoActual();
+  async reactivar(codigo: string, idEmpleado: number) {
     const c = await this.cargarCliente(codigo);
     if (c.estatus === 'ACTIVO') throw new ErrorNegocio('YA_ACTIVO', 'El cliente ya está activo', 409);
     await this.ds.transaction(async (m) => {

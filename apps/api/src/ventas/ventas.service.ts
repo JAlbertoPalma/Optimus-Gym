@@ -13,13 +13,9 @@
 // todo en UNA transacción: si algo falla no queda ni el cobro sin membresía ni la membresía sin cobro.
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { ErrorNegocio } from '../comun/errores';
-import { SesionDemoService } from '../comun/sesion-demo.service';
-import { aCentavos, aPesos, calcularCambio, calcularVigencia, planDisponibleEn, revisarReemplazo } from './calculos-venta';
+import { ErrorNegocio, esErrorDeConexion } from '../comun/errores';
+import { aCentavos, aPesos, calcularCambio, calcularVigencia, describirDiasVenta, planDisponibleEn, revisarReemplazo } from './calculos-venta';
 import { CotizarVentaDto, METODOS_PAGO, RegistrarVentaDto } from './registrar-venta.dto';
-
-// Roles que pueden cobrar (tabla rol, ver db/semilla.ts)
-const ROLES_VENTA = ['Administrador', 'Recepcionista'];
 
 // Filtro SQL (alias mc = membresia_contratada): una membresía cuyo pago fue CANCELADO
 // no cuenta para la vigencia ni para el acceso.
@@ -36,20 +32,19 @@ interface MembresiaActual { plan: string; fechaInicio: string; fechaFin: string 
 
 @Injectable()
 export class VentasService {
-  constructor(
-    private readonly ds: DataSource,
-    private readonly sesion: SesionDemoService,
-  ) {}
+  // Quién puede cobrar lo decide el permiso ventas.registrar en ventas.controller.ts (CU-01, sesion.guard.ts).
+  constructor(private readonly ds: DataSource) {}
 
   /** Planes activos, métodos de pago y quién atiende (se muestra en la barra lateral). */
-  async catalogo() {
-    const idEmpleado = await this.sesion.exigirRol(...ROLES_VENTA);
+  async catalogo(idEmpleado: number) {
     const hoy = await this.hoy(this.ds);
     const todos = await this.ds.query(
-      `SELECT id_tipo AS "idTipo", nombre, duracion_dias AS "duracionDias", precio, detalles, dias_disponibles AS "diasDisponibles"
+      `SELECT id_tipo AS "idTipo", nombre, duracion_dias AS "duracionDias", precio, detalles, dias_disponibles AS "diasDisponibles",
+              dias_semana AS "diasSemana"
          FROM tipo_membresia WHERE activa ORDER BY duracion_dias, nombre`);
-    // Planes con días del mes fijos (ej. "Precio especial" solo el 1 y el 15) se ocultan el resto de los días
-    const planes = todos.filter((p: any) => planDisponibleEn(p.diasDisponibles, hoy));
+    // Planes con días de venta (CU-03: días de la semana; o días del mes, ej. "Precio especial" el 1 y el 15)
+    // se ocultan los demás días
+    const planes = todos.filter((p: any) => planDisponibleEn(p.diasDisponibles, hoy, p.diasSemana));
     const [atiende] = await this.ds.query(
       `SELECT trim(p.nombres || ' ' || p.apellido_paterno) AS nombre,
               (SELECT string_agg(r.nombre, ', ' ORDER BY r.nombre) FROM empleado_rol er JOIN rol r USING (id_rol)
@@ -60,7 +55,6 @@ export class VentasService {
 
   /** Datos del cliente para la venta: contacto, membresía vigente y estado de acceso. */
   async estadoCliente(codigo: string) {
-    await this.sesion.exigirRol(...ROLES_VENTA);
     const c = await this.cargarCliente(codigo, this.ds);
     const hoy = await this.hoy(this.ds);
     const actual = await this.membresiaActual(c.id_persona, this.ds);
@@ -86,7 +80,6 @@ export class VentasService {
    * para que la pantalla lo muestre (registrar() sí lo rechaza). "advertencia" avisa que se sobrescribirá el vencimiento.
    */
   async cotizar(dto: CotizarVentaDto) {
-    await this.sesion.exigirRol(...ROLES_VENTA);
     const cliente = dto.codigoCliente ? await this.cargarCliente(dto.codigoCliente, this.ds) : null;
     const calc = await this.calcular(this.ds, dto.idTipo, cliente, await this.hoy(this.ds));
     return {
@@ -97,13 +90,11 @@ export class VentasService {
   }
 
   /** CU-04 FB: registra la venta. Idempotente por claveIdempotencia (doble clic / reintento → misma venta). */
-  async registrar(dto: RegistrarVentaDto) {
-    // Estas dos consultas también pueden fallar si PostgreSQL no responde. Antes estaban fuera del try de abajo
+  async registrar(dto: RegistrarVentaDto, idEmpleado: number) {
+    // Esta consulta también puede fallar si PostgreSQL no responde. Antes estaba fuera del try de abajo
     // y el error llegaba como «Error interno del servidor» en vez de BD_NO_DISPONIBLE (H-04).
-    let idEmpleado: number;
     let previa: string | null;
     try {
-      idEmpleado = await this.sesion.exigirRol(...ROLES_VENTA);
       // ¿Esta misma operación ya se registró? (reintento después de un error de red, doble envío…)
       previa = await this.ventaPorClave(dto.claveIdempotencia, dto.codigoCliente, this.ds);
     } catch (e) {
@@ -190,7 +181,6 @@ export class VentasService {
 
   /** Recibo de una venta ya registrada (para mostrar o reimprimir). */
   async recibo(folio: string) {
-    await this.sesion.exigirRol(...ROLES_VENTA);
     return this.leerRecibo(folio);
   }
 
@@ -257,12 +247,13 @@ export class VentasService {
   /** Núcleo del cálculo (lo comparten cotizar y registrar, así no puede haber dos versiones de la regla). */
   private async calcular(m: Conexion, idTipo: number, cliente: ClienteVenta | null, hoy: string) {
     const [plan] = await m.query(
-      `SELECT id_tipo AS "idTipo", nombre, duracion_dias AS "duracionDias", precio, detalles, dias_disponibles AS "diasDisponibles"
+      `SELECT id_tipo AS "idTipo", nombre, duracion_dias AS "duracionDias", precio, detalles, dias_disponibles AS "diasDisponibles",
+              dias_semana AS "diasSemana"
          FROM tipo_membresia WHERE id_tipo = $1 AND activa`, [idTipo]);
     if (!plan) throw new ErrorNegocio('PLAN_NO_DISPONIBLE', 'El plan seleccionado no existe o ya no está disponible', 404);
     // Se revisa también aquí: la pantalla pudo quedar abierta de un día para otro (ej. del 15 al 16)
-    if (!planDisponibleEn(plan.diasDisponibles, hoy))
-      throw new ErrorNegocio('PLAN_NO_DISPONIBLE', `El plan ${plan.nombre} solo se vende los días ${plan.diasDisponibles.join(' y ')} de cada mes`, 404);
+    if (!planDisponibleEn(plan.diasDisponibles, hoy, plan.diasSemana))
+      throw new ErrorNegocio('PLAN_NO_DISPONIBLE', `El plan ${plan.nombre} no se vende hoy (${describirDiasVenta(plan.diasDisponibles, plan.diasSemana)})`, 404);
 
     let vigencia = null;
     let reemplazo: ReturnType<typeof revisarReemplazo> = { bloqueo: null, advertencia: null };
@@ -308,11 +299,7 @@ export class VentasService {
 
   /** Convierte un error inesperado de PostgreSQL en un mensaje claro. La transacción ya hizo ROLLBACK. */
   private errorPersistencia(e: any, etapa: string) {
-    const codigo = String(e?.code ?? '');
-    // Si el servicio de PostgreSQL se detiene con conexiones abiertas, el driver lanza un error SIN código
-    // («Connection terminated unexpectedly»); se reconoce por el mensaje.
-    const sinConexion = /Connection terminated|timeout exceeded when trying to connect/i.test(String(e?.message ?? ''));
-    if (sinConexion || ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', '57P01', '57P03'].includes(codigo) || codigo.startsWith('08'))
+    if (esErrorDeConexion(e))
       return new ErrorNegocio('BD_NO_DISPONIBLE', 'No hay conexión con la base de datos. La venta NO se registró; intenta de nuevo.', 503);
     console.error(e);
     return etapa === 'membresia'

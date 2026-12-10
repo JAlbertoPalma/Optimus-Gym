@@ -5,7 +5,7 @@
 // el cambio que se guarda y se imprime es el que calcula el servidor.
 //
 // REGLA DE SEGURIDAD (igual que app.js): todo dato de la API se escapa con esc() antes de ir al HTML.
-// Ruta opcional: venta.html?cliente=OG-00001 abre la venta con ese cliente ya seleccionado.
+// Ruta opcional: venta.html?cliente=00001 abre la venta con ese cliente ya seleccionado.
 
 const API = '/api/v1';
 const $ = (sel) => document.querySelector(sel);

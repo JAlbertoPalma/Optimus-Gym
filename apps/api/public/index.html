@@ -3,22 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>OptimusGym · CU-02 Administrar Clientes</title>
+  <title>Optimus Gym · Clientes</title>
+  <!-- Mismos estilos base que el resto del sistema (c1.css) + lo propio de clientes (estilos.css) -->
+  <link rel="stylesheet" href="c1.css">
   <link rel="stylesheet" href="estilos.css">
+  <!-- CU-01: exige sesión, agrega el token a cada llamada y arma el menú según el rol -->
+  <script src="sesion.js"></script>
 </head>
-<body>
-  <header>
-    <span class="logo">OptimusGym</span>
-    <span class="subtitulo">CU-02 · Administrar Clientes</span>
-    <nav>
-      <a class="boton-enlace" href="#/">Clientes</a>
-      <a class="boton-enlace" href="#/nuevo">Registrar</a>
-      <a class="boton-enlace" href="venta.html">Venta</a>
-    </nav>
-  </header>
+<body data-permiso="clientes.gestionar">
+  <!-- CU-02 Administrar Clientes. El menú lateral lo arma sesion.js con las opciones del rol. -->
+  <div class="contenedor">
+    <aside class="lateral">
+      <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
+      <div class="usuario"><div id="usuario-nombre" class="usuario-nombre"></div><div id="usuario-rol" class="usuario-rol"></div></div>
+      <nav></nav>
+    </aside>
 
-  <!-- Las pantallas (lista, registrar, ficha) se dibujan aquí desde app.js según la ruta de hash -->
-  <main id="app"></main>
+    <main class="principal">
+      <header class="encabezado">
+        <div><h1>Clientes</h1><p class="subtitulo">Registrar, buscar, editar, enrolar huella y dar de baja.</p></div>
+        <a class="boton-primario" href="#/nuevo">+ Registrar cliente</a>
+      </header>
+
+      <!-- Las pantallas (lista, registrar, ficha) se dibujan aquí desde app.js según la ruta de hash -->
+      <div id="app"></div>
+    </main>
+  </div>
 
   <script src="app.js"></script>
 </body>

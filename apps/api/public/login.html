@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Optimus Gym · Entrar al sistema</title>
+  <link rel="stylesheet" href="c1.css">
+</head>
+<body>
+  <!-- CU-01 Iniciar sesión. Esta página NO carga sesion.js: es la única que se ve sin sesión. -->
+  <div class="acceso">
+    <aside class="acceso-panel">
+      <div>
+        <img class="logo" src="logo.png" alt="Optimus Gym">
+        <div class="direccion">Sistema de recepción · acceso biométrico</div>
+      </div>
+      <!-- FA-05 y FA-06: estado de la base de datos y del lector (solo informa) -->
+      <ul class="estado-equipo" aria-live="polite">
+        <li><span id="punto-bd" class="punto"></span><span id="texto-bd">Revisando la base de datos…</span></li>
+        <li><span id="punto-lector" class="punto advertencia"></span><span id="texto-lector">Lector de huella: se inicia al capturar una huella</span></li>
+      </ul>
+    </aside>
+
+    <main class="acceso-form">
+      <form id="form" novalidate>
+        <h1>Entrar al sistema</h1>
+        <p class="nota">Usa el usuario y la contraseña que te asignó el administrador.</p>
+        <div id="mensaje" class="aviso" role="alert" hidden></div>
+
+        <label for="usuario">Usuario</label>
+        <input id="usuario" name="usuario" autocomplete="username" maxlength="40" autofocus>
+        <div class="error-campo" data-error="usuario"></div>
+
+        <label for="contrasena">Contraseña</label>
+        <div class="campo-contrasena">
+          <input id="contrasena" name="contrasena" type="password" autocomplete="current-password" maxlength="200">
+          <button id="ver" type="button" aria-pressed="false" aria-controls="contrasena">Mostrar</button>
+        </div>
+        <div class="error-campo" data-error="contrasena"></div>
+
+        <button id="entrar" type="submit" class="boton-primario">Entrar</button>
+        <p class="nota">¿Olvidaste tu contraseña? Pídesela al administrador.</p>
+      </form>
+    </main>
+  </div>
+  <script src="login.js"></script>
+</body>
+</html>

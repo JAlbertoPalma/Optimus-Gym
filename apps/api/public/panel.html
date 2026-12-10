@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Optimus Gym · Panel</title>
+  <link rel="stylesheet" href="c1.css">
+  <script src="sesion.js"></script>
+</head>
+<body>
+  <!-- CU-01 FB-01 paso 9: panel principal. El menú lo arma sesion.js con las opciones del rol. -->
+  <div class="contenedor">
+    <aside class="lateral">
+      <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
+      <div class="usuario"><div id="usuario-nombre" class="usuario-nombre"></div><div id="usuario-rol" class="usuario-rol"></div></div>
+      <nav></nav>
+    </aside>
+    <main class="principal">
+      <header class="encabezado">
+        <div><h1 id="saludo">Panel</h1><p class="subtitulo">Elige una opción del menú.</p></div>
+      </header>
+      <div id="aviso" class="aviso error" role="alert" hidden>No cuenta con permisos para realizar esta acción.</div>
+      <div id="accesos" class="indicadores"></div>
+    </main>
+  </div>
+  <script>
+    // Accesos directos a las opciones que permite el rol (las mismas del menú)
+    (function () {
+      if (!window.OG) return; // sin sesión: sesion.js ya redirigió a login.html
+      const { sesion, tiene, esc } = window.OG;
+      document.querySelector('#saludo').textContent = 'Hola, ' + (sesion.usuario?.nombre || sesion.usuario?.usuario || '');
+      if (new URLSearchParams(location.search).get('sinPermiso')) document.querySelector('#aviso').hidden = false;
+      const accesos = [
+        ['clientes.gestionar', 'index.html#/', 'Clientes', 'Registrar, buscar y editar clientes'],
+        ['ventas.registrar', 'venta.html', 'Venta', 'Cobrar una membresía'],
+        ['planes.gestionar', 'planes.html', 'Membresías', 'Planes, precios y días de venta'],
+        ['reportes.ver', 'reportes.html', 'Reportes', 'Ventas del periodo y corte de caja'],
+      ];
+      if (!tiene('reportes.ver') && tiene('reportes.ver_propio')) accesos.push(['reportes.ver_propio', 'reportes.html', 'Mi corte de hoy', 'Tus ventas de hoy y el efectivo a entregar']);
+      const html = accesos.filter(([p]) => tiene(p)).map(([, href, t, d]) =>
+        `<a class="indicador" href="${href}" style="text-decoration:none;color:inherit"><div class="valor" style="font-size:18px">${esc(t)}</div><div class="detalle">${esc(d)}</div></a>`).join('');
+      document.querySelector('#accesos').innerHTML = html || '<p class="nota">Tu rol aún no tiene opciones en esta versión.</p>';
+    })();
+  </script>
+</body>
+</html>

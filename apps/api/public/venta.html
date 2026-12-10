@@ -5,11 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Optimus Gym · Cobrar membresía</title>
   <link rel="stylesheet" href="venta.css">
+  <!-- CU-01: exige sesión, agrega el token a cada llamada y arma el menú según el rol -->
+  <script src="sesion.js"></script>
 </head>
-<body>
+<body data-permiso="ventas.registrar">
   <div class="contenedor">
-    <!-- Barra lateral común: quién atiende y módulos. Los aún no implementados se muestran deshabilitados. -->
+    <!-- Barra lateral común: quién atiende y módulos. sesion.js reemplaza el menú con las opciones del rol (CU-01). -->
     <aside class="lateral">
+      <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
       <div class="usuario">
         <div id="usuario-nombre" class="usuario-nombre">—</div>
         <div id="usuario-rol" class="usuario-rol">&nbsp;</div>
@@ -51,7 +54,7 @@
                   </div>
                   <div>
                     <label for="c-codigo">Código único</label>
-                    <input id="c-codigo" data-busca autocomplete="off" placeholder="OG-00000">
+                    <input id="c-codigo" data-busca autocomplete="off" placeholder="00000" inputmode="numeric">
                   </div>
                 </div>
                 <div class="centro"><button id="btn-huella" type="button" class="boton-azul">Buscar por huella</button></div>

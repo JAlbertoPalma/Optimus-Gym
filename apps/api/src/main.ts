@@ -19,6 +19,8 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { ErrorNegocio, FiltroErrores } from './comun/errores';
+import { BLOQUEO_MIN, INACTIVIDAD_MIN, MAX_INTENTOS, SESION_HORAS } from './auth/sesion';
+import { ZONA_HORARIA } from './comun/zona-horaria';
 import { CALIDAD_MINIMA, UMBRAL_DUPLICADO } from './huellas/comparador-huellas.service';
 
 // Revisa el .env al arrancar. Es mejor que la API no inicie y diga qué falta,
@@ -33,6 +35,12 @@ function validarConfiguracion() {
   if (!Number.isInteger(calidad) || calidad < 70 || calidad > 100) errores.push('CALIDAD_MINIMA debe ser un entero entre 70 y 100');
   const umbral = UMBRAL_DUPLICADO();
   if (!(umbral > 0 && umbral <= 100)) errores.push('UMBRAL_DUPLICADO debe ser un número mayor a 0 y hasta 100');
+  // CU-01: el secreto firma los tokens de sesión. Corto o de ejemplo = cualquiera podría fabricar un token.
+  if ((process.env.JWT_SECRETO ?? '').length < 32) errores.push('JWT_SECRETO debe tener al menos 32 caracteres');
+  for (const [nombre, valor] of [['SESION_HORAS', SESION_HORAS()], ['SESION_INACTIVIDAD_MIN', INACTIVIDAD_MIN()],
+    ['LOGIN_MAX_INTENTOS', MAX_INTENTOS()], ['LOGIN_BLOQUEO_MIN', BLOQUEO_MIN()]] as const)
+    if (!Number.isInteger(valor) || valor < 1) errores.push(`${nombre} debe ser un entero mayor a 0`);
+  if (!/^[A-Za-z_]+(\/[A-Za-z_+-]+)*$/.test(ZONA_HORARIA())) errores.push('ZONA_HORARIA debe ser como America/Hermosillo');
   if (errores.length) {
     console.error('Configuración inválida en apps/api/.env:\n  - ' + errores.join('\n  - '));
     process.exit(1);
@@ -57,6 +65,8 @@ async function bootstrap() {
 
   // Crea la app a partir del módulo raíz (app.module.ts), que carga los demás módulos
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // El alta puede traer hasta 10 huellas del lector de prueba (~20 KB cada una); el límite por defecto es 100 KB
+  app.useBodyParser('json', { limit: '512kb' });
 
   // Sirve los archivos de la carpeta /public: por eso http://localhost:3000 abre index.html
   app.useStaticAssets(join(__dirname, '..', 'public'));

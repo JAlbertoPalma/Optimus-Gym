@@ -1,0 +1,126 @@
+/* Optimus Gym · estilos de las pantallas de C1 (acceso, panel, membresías y reportes). Sin framework.
+   Estilo de las pantallas de referencia: menú lateral oscuro, fondo gris claro, tarjetas blancas e indicadores,
+   acento naranja. La barra lateral es la misma de venta.html. */
+:root {
+  --lateral: #1f2933;
+  --lateral-activo: #2f3b47;
+  --fondo: #eef0f3;
+  --blanco: #ffffff;
+  --campo: #f7f8fa;
+  --borde: #d5dae0;
+  --texto: #1c2733;
+  --texto-secundario: #66717d;
+  --acento: #e8661a;
+  --acento-oscuro: #c4520f;
+  --acento-suave: #fff1e6;
+  --verde: #1f8a4c;
+  --verde-suave: #e7f4ec;
+  --rojo: #c62f2f;
+  --rojo-suave: #fbe3e3;
+  --ambar: #a86400;
+  --ambar-suave: #fff4db;
+  --radio: 8px;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45 "Inter", "Segoe UI", system-ui, sans-serif; }
+[hidden] { display: none !important; }
+
+/* ---------- Estructura con barra lateral (igual que venta.css) ---------- */
+.contenedor { display: flex; min-height: 100vh; }
+.lateral { width: 200px; flex-shrink: 0; background: var(--lateral); color: #c9d1da; position: sticky; top: 0; height: 100vh; }
+.marca { padding: 18px 16px 8px; }
+.marca img { display: block; width: 100%; max-width: 168px; height: auto; }
+.usuario { padding: 6px 16px 16px; }
+.usuario-nombre { color: #fff; font-weight: 700; font-size: 15px; }
+.usuario-rol { color: #8d98a5; font-size: 12px; }
+.lateral nav { display: flex; flex-direction: column; }
+.nav-item { padding: 10px 16px; color: #c9d1da; text-decoration: none; border-left: 3px solid transparent; }
+a.nav-item:hover { background: var(--lateral-activo); color: #fff; }
+.nav-item.activo { background: #11181f; color: #fff; font-weight: 700; border-left-color: var(--acento); }
+.nav-item.deshabilitado { opacity: .5; cursor: not-allowed; }
+.principal { flex: 1; padding: 22px 28px 40px; min-width: 0; }
+.encabezado { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
+.encabezado h1 { margin: 0; font-size: 26px; font-weight: 800; }
+.subtitulo { color: var(--texto-secundario); margin: 2px 0 0; }
+
+/* ---------- Tarjetas e indicadores ---------- */
+.tarjeta { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px 18px; }
+.tarjeta h2 { margin: 0 0 12px; font-size: 16px; }
+.indicadores { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.indicador { background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px 16px; }
+.indicador .etiqueta { color: var(--texto-secundario); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
+.indicador .valor { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.indicador .detalle { color: var(--texto-secundario); font-size: 12px; }
+.indicador.destacado { border-color: var(--acento); box-shadow: inset 4px 0 0 var(--acento); }
+@media (max-width: 900px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- Controles ---------- */
+label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+input, select, textarea {
+  width: 100%; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 5px;
+  font: inherit; background: var(--campo); color: var(--texto);
+}
+textarea { resize: vertical; min-height: 60px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
+.con-error { border-color: var(--rojo) !important; background: #fff8f8; }
+.error-campo { color: var(--rojo); font-size: 12px; min-height: 0; margin-top: 3px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.boton-primario { background: var(--acento); color: #fff; }
+.boton-primario:hover:not(:disabled) { background: var(--acento-oscuro); }
+.boton-secundario { background: var(--blanco); color: var(--texto); border: 1px solid var(--borde); }
+.boton-secundario:hover:not(:disabled) { background: #f3f4f6; }
+.boton-peligro { background: var(--rojo); color: #fff; }
+.boton-enlace { background: none; color: var(--acento-oscuro); padding: 4px 6px; }
+.boton-enlace:hover { text-decoration: underline; }
+.barra-filtros { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.barra-filtros > div { min-width: 140px; }
+.barra-filtros label { margin-top: 0; }
+.barra-filtros .crece { flex: 1; min-width: 200px; }
+
+/* ---------- Avisos ---------- */
+.aviso { border-radius: 6px; padding: 10px 12px; margin: 0 0 12px; border: 1px solid transparent; }
+.aviso.error { background: var(--rojo-suave); color: #8a1f1f; border-color: #f1b9b9; }
+.aviso.exito { background: var(--verde-suave); color: #155f35; border-color: #b8dfc7; }
+.aviso.ambar { background: var(--ambar-suave); color: #6e4300; border-color: #f0d49a; }
+.aviso.info { background: #eaf1fb; color: #1e3a5f; border-color: #c8d8ef; }
+
+/* ---------- Tablas ---------- */
+.tabla { width: 100%; border-collapse: collapse; background: var(--blanco); }
+.tabla th { text-align: left; font-size: 12px; color: var(--texto-secundario); text-transform: uppercase; letter-spacing: .4px; padding: 9px 10px; border-bottom: 1px solid var(--borde); }
+.tabla td { padding: 9px 10px; border-bottom: 1px solid #edf0f2; vertical-align: middle; }
+.tabla tr:last-child td { border-bottom: 0; }
+.tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tabla tfoot td { font-weight: 800; border-top: 2px solid var(--borde); }
+.tabla .acciones { white-space: nowrap; text-align: right; }
+.insignia { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.insignia.activo { background: var(--verde-suave); color: var(--verde); }
+.insignia.inactivo { background: #eceff2; color: #59636e; }
+.insignia.cancelada { background: var(--rojo-suave); color: var(--rojo); }
+.vacio { color: var(--texto-secundario); text-align: center; padding: 22px; }
+
+/* ---------- Ventanas (modales) ---------- */
+.modal-fondo { position: fixed; inset: 0; background: rgba(10, 16, 22, .55); display: flex; align-items: flex-start; justify-content: center; z-index: 100; overflow: auto; padding: 40px 16px; }
+.modal { background: var(--blanco); border-radius: 10px; width: 100%; max-width: 860px; padding: 20px 22px; box-shadow: 0 12px 32px rgba(0,0,0,.25); }
+.modal.chico { max-width: 440px; }
+.modal h2 { margin: 0 0 6px; font-size: 19px; }
+.modal-acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* ---------- Pantalla de acceso (CU-01) ---------- */
+.acceso { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.1fr); min-height: 100vh; }
+.acceso-panel { background: var(--lateral); color: #c9d1da; padding: 48px 44px; display: flex; flex-direction: column; justify-content: space-between; }
+.acceso-panel .logo { display: block; width: 100%; max-width: 320px; height: auto; margin-bottom: 14px; }
+.acceso-panel .direccion { margin-top: 8px; color: #8d98a5; }
+.estado-equipo { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.estado-equipo li { display: flex; align-items: center; gap: 8px; }
+.punto { width: 9px; height: 9px; border-radius: 50%; background: #8d98a5; flex-shrink: 0; }
+.punto.ok { background: #3ccf7a; } .punto.mal { background: #ff6b6b; } .punto.advertencia { background: #f2b544; }
+.acceso-form { display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+.acceso-form form { width: 100%; max-width: 360px; }
+.acceso-form h1 { margin: 0 0 4px; font-size: 26px; }
+.campo-contrasena { position: relative; }
+.campo-contrasena input { padding-right: 76px; }
+.campo-contrasena button { position: absolute; right: 4px; top: 4px; bottom: 4px; padding: 0 10px; background: transparent; color: var(--acento-oscuro); }
+.acceso-form .boton-primario { width: 100%; margin-top: 18px; padding: 11px; font-size: 15px; }
+.nota { color: var(--texto-secundario); font-size: 13px; }
+@media (max-width: 760px) { .acceso { grid-template-columns: 1fr; } .acceso-panel { padding: 28px 24px; } }

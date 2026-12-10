@@ -5,18 +5,16 @@
 // del catálogo (no se asumen valores fijos).
 // Las pruebas describen el comportamiento CORRECTO: si una falla, el error está en el código, no en la prueba.
 import 'dotenv/config';
+import { llamarApi } from './sesion-prueba';
 import { randomBytes, randomUUID } from 'crypto';
 
-const base = `http://localhost:${process.env.PORT ?? 3000}`;
 let ok = 0, fallos = 0;
 function chequear(nombre: string, cond: boolean, extra = '') {
   console.log(`${cond ? '  ✔' : '  ✘'} ${nombre}${cond ? '' : '  → ' + extra}`);
   cond ? ok++ : fallos++;
 }
-async function llamar(m: string, ruta: string, cuerpo?: unknown) {
-  const r = await fetch(base + ruta, { method: m, headers: { 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-  return { estado: r.status, json: (await r.json().catch(() => ({}))) as any };
-}
+// Desde C1 todas las rutas exigen sesión: llamarApi (sesion-prueba.ts) entra como admin y manda el token.
+const llamar = (m: string, ruta: string, cuerpo?: unknown) => llamarApi(m, ruta, cuerpo);
 const digitos = (n: number) => Array.from(randomBytes(n), (b) => b % 10).join('');
 async function crearCliente() {
   const r = await llamar('POST', '/api/v1/clientes', {
@@ -59,7 +57,7 @@ const sumarDias = (f: string, d: number) => { const [a, m, dd] = f.split('-').ma
   else
     chequear(`Hoy es día ${diaHoy} → Precio especial NO aparece en el catálogo`, especial === undefined, JSON.stringify(especial));
 
-  r = await llamar('GET', '/api/v1/ventas/clientes/OG-00000');
+  r = await llamar('GET', '/api/v1/ventas/clientes/00000');
   chequear('Cliente inexistente → 404 NO_ENCONTRADO', r.estado === 404 && r.json.codigo === 'NO_ENCONTRADO', JSON.stringify(r.json));
 
   // ---- Cotizar ----

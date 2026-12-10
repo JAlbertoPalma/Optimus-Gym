@@ -5,18 +5,16 @@
 // Son RE-EJECUTABLES: cada corrida usa correos/teléfonos y huellas ALEATORIOS
 // (crypto.randomBytes), así no chocan con datos de corridas anteriores.
 import 'dotenv/config';
+import { llamarApi } from './sesion-prueba';
 import { randomBytes } from 'crypto';
 
-const base = `http://localhost:${process.env.PORT ?? 3000}`;
 let ok = 0, fallos = 0;
 function chequear(nombre: string, cond: boolean, extra = '') {
   console.log(`${cond ? '  ✔' : '  ✘'} ${nombre}${cond ? '' : '  → ' + extra}`);
   cond ? ok++ : fallos++;
 }
-async function llamar(m: string, ruta: string, cuerpo?: unknown) {
-  const r = await fetch(base + ruta, { method: m, headers: { 'Content-Type': 'application/json' }, body: cuerpo ? JSON.stringify(cuerpo) : undefined });
-  return { estado: r.status, json: (await r.json().catch(() => ({}))) as any };
-}
+// Desde C1 todas las rutas exigen sesión: llamarApi (sesion-prueba.ts) entra como admin y manda el token.
+const llamar = (m: string, ruta: string, cuerpo?: unknown) => llamarApi(m, ruta, cuerpo);
 
 // Datos aleatorios para que las pruebas se puedan repetir sin reiniciar la BD
 const digitos = (n: number) => Array.from(randomBytes(n), (b) => b % 10).join('');
@@ -42,12 +40,12 @@ async function crearCliente(extra: any = {}) {
 
   // ---- Ficha (consulta) ----
   const huellaA = huellaB64();
-  const a = await crearCliente({ huella: { dedo: 2, plantillaBase64: huellaA, calidad: 90 } });
+  const a = await crearCliente({ huellas: [{ dedo: 2, plantillaBase64: huellaA, calidad: 90 }, { dedo: 7, plantillaBase64: huellaB64(), calidad: 90 }] });
   let r = await llamar('GET', '/api/v1/clientes/' + a.codigo);
   chequear('Ficha → 200 con código y contacto', r.estado === 200 && r.json.codigo === a.codigo && !!r.json.contactoEmergencia, JSON.stringify(r.json));
-  chequear('Ficha lista huellas activas (1)', Array.isArray(r.json.huellas) && r.json.huellas.length === 1 && r.json.huellas[0].dedo === 2, JSON.stringify(r.json.huellas));
+  chequear('Ficha lista huellas activas (los dos índices)', Array.isArray(r.json.huellas) && r.json.huellas.map((h: any) => h.dedo).join() === '2,7', JSON.stringify(r.json.huellas));
   chequear('Ficha NUNCA expone la plantilla', JSON.stringify(r.json).toLowerCase().indexOf('plantilla') === -1, JSON.stringify(r.json));
-  r = await llamar('GET', '/api/v1/clientes/OG-00000');
+  r = await llamar('GET', '/api/v1/clientes/00000');
   chequear('Ficha de código inexistente → 404 NO_ENCONTRADO', r.estado === 404 && r.json.codigo === 'NO_ENCONTRADO', JSON.stringify(r.json));
 
   // ---- Editar datos (SF-02) ----
@@ -59,7 +57,7 @@ async function crearCliente(extra: any = {}) {
   chequear('SF-02 cambia tel. contacto → 200 (audita contactoEmergencia.telefono)', r.estado === 200 && r.json.camposActualizados?.includes('contactoEmergencia.telefono'), JSON.stringify(r.json));
 
   // Duplicado contra OTRA persona
-  const b = await crearCliente({ huella: { dedo: 2, plantillaBase64: huellaB64(), calidad: 85 } });
+  const b = await crearCliente({ huellas: [{ dedo: 2, plantillaBase64: huellaB64(), calidad: 85 }, { dedo: 7, plantillaBase64: huellaB64(), calidad: 85 }] });
   r = await llamar('PATCH', '/api/v1/clientes/' + a.codigo, { correo: b.correo });
   chequear('SF-02 correo de otra persona → 409 DUPLICADO', r.estado === 409 && r.json.codigo === 'DUPLICADO', JSON.stringify(r.json));
   r = await llamar('PATCH', '/api/v1/clientes/' + a.codigo, { telefono: b.telefono });
@@ -81,7 +79,11 @@ async function crearCliente(extra: any = {}) {
   // Huella duplicada: intentar enrolar en "s" la misma plantilla activa de "a"
   r = await llamar('POST', '/api/v1/clientes/' + s.codigo + '/huella', { dedo: 5, plantillaBase64: huellaA, calidad: 90 });
   chequear('SF-03/FA-05 huella de otra persona → 409 HUELLA_DUPLICADA', r.estado === 409 && r.json.codigo === 'HUELLA_DUPLICADA', JSON.stringify(r.json));
-  r = await llamar('POST', '/api/v1/clientes/OG-00000/huella', { dedo: 2, plantillaBase64: huellaB64(), calidad: 90 });
+  // Lector de prueba de la laptop: plantilla "OGL1" incompleta → se rechaza antes de compararla
+  const laptopDanada = Buffer.concat([Buffer.from('OGL1'), Buffer.from([3, 80, 64, 0]), randomBytes(100)]).toString('base64');
+  r = await llamar('POST', '/api/v1/clientes/' + s.codigo + '/huella', { dedo: 6, plantillaBase64: laptopDanada, calidad: 90 });
+  chequear('Plantilla de laptop dañada → 422 DATOS_INVALIDOS', r.estado === 422 && r.json.codigo === 'DATOS_INVALIDOS', JSON.stringify(r.json));
+  r = await llamar('POST', '/api/v1/clientes/00000/huella', { dedo: 2, plantillaBase64: huellaB64(), calidad: 90 });
   chequear('SF-03 enrolar en código inexistente → 404', r.estado === 404 && r.json.codigo === 'NO_ENCONTRADO', JSON.stringify(r.json));
 
   // ---- FA-08 por edición: sin huella activa no se puede vaciar el motivo de acceso ----

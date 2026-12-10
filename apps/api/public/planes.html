@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Optimus Gym · Planes de membresía</title>
+  <link rel="stylesheet" href="c1.css">
+  <script src="sesion.js"></script>
+  <style>
+    .rejilla-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(220px, 1fr); gap: 22px; }
+    .fila-dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .dias { display: flex; gap: 6px; flex-wrap: wrap; }
+    .dias label { margin: 0; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 36px;
+      border: 1px solid var(--borde); border-radius: 6px; cursor: pointer; background: var(--campo); user-select: none; }
+    .dias input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .dias input:checked + span { color: #fff; }
+    .dias label:has(input:checked) { background: var(--acento); border-color: var(--acento); color: #fff; }
+    .dias label:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 1px; }
+    .dias.con-error label { border-color: var(--rojo); }
+    .previa { background: #1f2933; color: #fff; border-radius: 10px; padding: 18px; position: sticky; top: 0; }
+    .previa .t { color: #8d98a5; font-size: 12px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 10px; }
+    .previa .plan { background: #fff; color: var(--texto); border-radius: 8px; padding: 14px; border-top: 4px solid var(--acento); }
+    .previa .nombre { font-weight: 800; font-size: 17px; }
+    .previa .precio { font-size: 26px; font-weight: 800; margin: 6px 0; }
+    .previa .meta { color: var(--texto-secundario); font-size: 13px; }
+    .confirmacion { margin-top: 12px; }
+    @media (max-width: 760px) { .rejilla-form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body data-permiso="planes.gestionar">
+  <!-- CU-03 Administrar membresías (solo Administrador: permiso planes.gestionar) -->
+  <div class="contenedor">
+    <aside class="lateral">
+      <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
+      <div class="usuario"><div id="usuario-nombre" class="usuario-nombre"></div><div id="usuario-rol" class="usuario-rol"></div></div>
+      <nav></nav>
+    </aside>
+
+    <main class="principal">
+      <header class="encabezado">
+        <div><h1>Planes de membresía</h1><p class="subtitulo">Catálogo que se ofrece en Venta. Los planes no se eliminan: se desactivan.</p></div>
+        <button id="btn-nuevo" type="button" class="boton-primario">Nuevo plan</button>
+      </header>
+
+      <div id="mensaje" class="aviso" role="status" hidden></div>
+
+      <section class="indicadores" aria-label="Indicadores">
+        <div class="indicador destacado"><div class="etiqueta">Planes activos</div><div id="i-activos" class="valor">—</div></div>
+        <div class="indicador"><div class="etiqueta">Membresías vigentes</div><div id="i-vigentes" class="valor">—</div></div>
+        <div class="indicador"><div class="etiqueta">Más vendido del mes</div><div id="i-top" class="valor" style="font-size:18px">—</div><div id="i-top-detalle" class="detalle"></div></div>
+        <div class="indicador"><div class="etiqueta">Planes inactivos</div><div id="i-inactivos" class="valor">—</div></div>
+      </section>
+
+      <section class="tarjeta">
+        <div class="barra-filtros">
+          <div class="crece"><label for="q">Buscar plan</label><input id="q" type="search" placeholder="Nombre del plan" autocomplete="off"></div>
+          <div><label for="estado">Estado</label>
+            <select id="estado"><option value="TODOS">Todos</option><option value="ACTIVOS">Activos</option><option value="INACTIVOS">Inactivos</option></select>
+          </div>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="tabla">
+            <thead><tr><th>Plan</th><th class="num">Duración</th><th class="num">Precio</th><th>Días de venta</th><th class="num">Vigentes</th><th>Estado</th><th class="acciones">Acciones</th></tr></thead>
+            <tbody id="filas"><tr><td colspan="7" class="vacio">Cargando…</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Formulario de alta / edición (FB-01, SF-02) -->
+  <div id="modal-plan" class="modal-fondo" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="titulo-plan">
+      <h2 id="titulo-plan">Nuevo plan</h2>
+      <div id="mensaje-form" class="aviso" role="alert" hidden></div>
+      <form id="form-plan" novalidate>
+        <div class="rejilla-form">
+          <div>
+            <label for="f-nombre">Nombre *</label>
+            <input id="f-nombre" maxlength="60" autocomplete="off">
+            <div class="error-campo" data-error="nombre"></div>
+            <div class="fila-dos">
+              <div><label for="f-duracion">Duración (días) *</label><input id="f-duracion" type="number" min="1" max="3650" step="1" inputmode="numeric"><div class="error-campo" data-error="duracionDias"></div></div>
+              <div><label for="f-precio">Precio (MXN) *</label><input id="f-precio" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"><div class="error-campo" data-error="precio"></div></div>
+            </div>
+            <label id="l-dias">Días de venta *</label>
+            <div id="f-dias" class="dias" role="group" aria-labelledby="l-dias"></div>
+            <div class="error-campo" data-error="diasSemana"></div>
+            <label for="f-dias-mes">Solo ciertos días del mes (opcional)</label>
+            <input id="f-dias-mes" placeholder="Ej. 1, 15  ·  vacío = todos los días del mes" autocomplete="off">
+            <div class="error-campo" data-error="diasMes"></div>
+            <label for="f-detalles">Detalles</label>
+            <textarea id="f-detalles" maxlength="250" placeholder="Qué incluye, requisitos (ej. credencial escolar)…"></textarea>
+            <div class="error-campo" data-error="detalles"></div>
+          </div>
+          <aside class="previa" aria-label="Vista previa en Venta">
+            <div class="t">Así se verá en Venta</div>
+            <div class="plan">
+              <div id="p-nombre" class="nombre">Nombre del plan</div>
+              <div id="p-precio" class="precio">$0.00</div>
+              <div id="p-duracion" class="meta"></div>
+              <div id="p-dias" class="meta"></div>
+              <div id="p-detalles" class="meta" style="margin-top:6px"></div>
+            </div>
+            <p id="p-anterior" class="nota" style="color:#c9d1da" hidden></p>
+          </aside>
+        </div>
+        <!-- FA-08: aviso de membresías vigentes al cambiar precio o duración -->
+        <div id="confirmacion" class="aviso ambar confirmacion" role="alert" hidden></div>
+        <div class="modal-acciones">
+          <button type="button" id="btn-cancelar-plan" class="boton-secundario">Cancelar</button>
+          <button type="submit" id="btn-guardar" class="boton-primario">Guardar plan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirmación para desactivar (SF-03 / FA-04) -->
+  <div id="modal-desactivar" class="modal-fondo" hidden>
+    <div class="modal chico" role="alertdialog" aria-modal="true" aria-labelledby="titulo-desactivar">
+      <h2 id="titulo-desactivar">Desactivar plan</h2>
+      <p id="texto-desactivar"></p>
+      <div id="unico-activo" class="aviso ambar" hidden>Es el único plan activo. Sin planes activos no podrán registrarse ventas.</div>
+      <div id="mensaje-desactivar" class="aviso error" role="alert" hidden></div>
+      <div class="modal-acciones">
+        <button type="button" id="btn-no-desactivar" class="boton-secundario">Cancelar</button>
+        <button type="button" id="btn-si-desactivar" class="boton-peligro">Desactivar plan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="planes.js"></script>
+</body>
+</html>

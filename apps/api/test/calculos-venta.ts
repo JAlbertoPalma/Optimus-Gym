@@ -2,7 +2,7 @@
 // No necesitan la API ni la base de datos:  npm run api:probar:calculos
 // Las pruebas describen el comportamiento CORRECTO: si una falla, el error está en el código, no en la prueba.
 import {
-  aCentavos, calcularCambio, calcularVigencia, diasEntre, planDisponibleEn, revisarReemplazo, sumarDias,
+  aCentavos, calcularCambio, calcularVigencia, describirDiasVenta, diaSemanaIso, diasEntre, planDisponibleEn, revisarReemplazo, sumarDias,
 } from '../src/ventas/calculos-venta';
 
 let ok = 0, fallos = 0;
@@ -33,6 +33,19 @@ chequear('Precio especial [1, 15] → disponible el día 1', planDisponibleEn([1
 chequear('Precio especial [1, 15] → disponible el día 15', planDisponibleEn([1, 15], '2026-11-15'));
 chequear('Precio especial [1, 15] → NO disponible el día 16', !planDisponibleEn([1, 15], '2026-11-16'));
 chequear('Precio especial [1, 15] → NO disponible el día 31', !planDisponibleEn([1, 15], '2026-12-31'));
+
+// ---- CU-03: días de la SEMANA en que se vende (1 = lunes … 7 = domingo) ----
+chequear('2026-12-07 es lunes (1)', diaSemanaIso('2026-12-07') === 1, diaSemanaIso('2026-12-07'));
+chequear('2026-12-06 es domingo (7)', diaSemanaIso('2026-12-06') === 7, diaSemanaIso('2026-12-06'));
+chequear('Lunes a viernes → disponible el lunes', planDisponibleEn(null, '2026-12-07', [1, 2, 3, 4, 5]));
+chequear('Lunes a viernes → NO disponible el domingo', !planDisponibleEn(null, '2026-12-06', [1, 2, 3, 4, 5]));
+chequear('Días de la semana vacíos o null = todos', planDisponibleEn(null, '2026-12-06', []) && planDisponibleEn(null, '2026-12-06', null));
+chequear('Día del mes y de la semana: se deben cumplir los dos (15 de dic. 2026 es martes)',
+  planDisponibleEn([1, 15], '2026-12-15', [2]) && !planDisponibleEn([1, 15], '2026-12-15', [1]) && !planDisponibleEn([1, 15], '2026-12-16', [3]));
+chequear('Texto: todos los días', describirDiasVenta(null, [1, 2, 3, 4, 5, 6, 7]) === 'todos los días', describirDiasVenta(null, [1, 2, 3, 4, 5, 6, 7]));
+chequear('Texto: de lunes a viernes', describirDiasVenta(null, [1, 2, 3, 4, 5]) === 'de lunes a viernes', describirDiasVenta(null, [1, 2, 3, 4, 5]));
+chequear('Texto: sábado y domingo', describirDiasVenta(null, [6, 7]) === 'solo sábado y domingo', describirDiasVenta(null, [6, 7]));
+chequear('Texto: días del mes', describirDiasVenta([15, 1], null) === 'se vende los días 1 y 15 del mes', describirDiasVenta([15, 1], null));
 
 // ---- Vigencia ("la nueva reemplaza a la anterior", sin apilar días) ----
 let v = calcularVigencia('2026-11-01', null, 30);

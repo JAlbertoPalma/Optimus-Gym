@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Optimus Gym · Reporte de ventas</title>
+  <link rel="stylesheet" href="c1.css">
+  <script src="sesion.js"></script>
+  <style>
+    .dos-columnas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
+    .corte { border-color: var(--acento); }
+    .barra-pct { height: 6px; background: #edf0f2; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+    .barra-pct > span { display: block; height: 100%; background: var(--acento); }
+    .grafica { display: flex; align-items: flex-end; gap: 4px; height: 170px; padding: 8px 0 0; border-bottom: 1px solid var(--borde); overflow-x: auto; }
+    .grafica .col { flex: 1 0 18px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+    .grafica .bar { width: 100%; max-width: 38px; background: #f3b58b; border-radius: 3px 3px 0 0; min-height: 1px; }
+    .grafica .bar.alto { background: var(--acento-oscuro); }
+    .ejes { display: flex; gap: 4px; overflow: hidden; }
+    .ejes span { flex: 1 0 18px; text-align: center; font-size: 11px; color: var(--texto-secundario); }
+    .cuadra { color: var(--verde); font-weight: 700; }
+    .pie-reporte { color: var(--texto-secundario); font-size: 12px; margin-top: 12px; }
+    .paginacion { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
+    .solo-impresion { display: none; }
+    @media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
+    /* SF-04: al imprimir / guardar como PDF solo sale el reporte */
+    @media print {
+      body { background: #fff; }
+      .lateral, .barra-filtros, .no-imprimir, #mensaje { display: none !important; }
+      .principal { padding: 0; }
+      .tarjeta, .indicador { break-inside: avoid; border-color: #bbb; }
+      .solo-impresion { display: block; }
+      .indicadores { grid-template-columns: repeat(4, 1fr); }
+    }
+  </style>
+</head>
+<body data-permiso="reportes.ver reportes.ver_propio">
+  <!-- CU-10 Generar reporte de ventas. Administrador: reporte completo. Recepción: "Mi corte de hoy" (FA-05). -->
+  <div class="contenedor">
+    <aside class="lateral">
+      <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
+      <div class="usuario"><div id="usuario-nombre" class="usuario-nombre"></div><div id="usuario-rol" class="usuario-rol"></div></div>
+      <nav></nav>
+    </aside>
+
+    <main class="principal">
+      <header class="encabezado">
+        <div>
+          <h1 id="titulo">Reporte de ventas</h1>
+          <p id="subtitulo" class="subtitulo"></p>
+        </div>
+        <div class="no-imprimir" id="acciones-reporte" hidden>
+          <button type="button" id="btn-detalle" class="boton-secundario">Ver detalle de ventas</button>
+          <button type="button" id="btn-pdf" class="boton-primario">Exportar PDF</button>
+        </div>
+      </header>
+
+      <div class="solo-impresion"><strong>Optimus Gym</strong> · <span id="imp-titulo"></span></div>
+
+      <!-- Filtros (solo Administrador) -->
+      <form id="filtros" class="tarjeta barra-filtros" novalidate hidden>
+        <div><label for="periodo">Periodo</label>
+          <select id="periodo"><option value="HOY">Hoy</option><option value="SEMANA">Esta semana</option><option value="MES">Este mes</option><option value="RANGO">Rango de fechas</option></select>
+        </div>
+        <div><label for="desde">Desde</label><input id="desde" type="date" disabled><div class="error-campo" data-error="desde"></div></div>
+        <div><label for="hasta">Hasta</label><input id="hasta" type="date" disabled><div class="error-campo" data-error="hasta"></div></div>
+        <div><label for="plan">Plan</label><select id="plan"><option value="">Todos</option></select></div>
+        <div><label for="metodo">Método</label>
+          <select id="metodo"><option value="">Todos</option><option value="EFECTIVO">Efectivo</option><option value="TARJETA">Tarjeta</option><option value="TRANSFERENCIA">Transferencia</option></select>
+        </div>
+        <div><button type="submit" id="btn-generar" class="boton-primario">Generar reporte</button></div>
+      </form>
+
+      <div id="mensaje" class="aviso" role="alert" hidden></div>
+
+      <!-- Resumen (FB-01) -->
+      <section id="resumen" hidden>
+        <div class="indicadores">
+          <div class="indicador destacado"><div class="etiqueta">Total vendido</div><div id="k-total" class="valor"></div></div>
+          <div class="indicador"><div class="etiqueta">Número de ventas</div><div id="k-ventas" class="valor"></div></div>
+          <div class="indicador"><div class="etiqueta" id="k-tercero-etq">Venta promedio</div><div id="k-tercero" class="valor"></div></div>
+          <div class="indicador"><div class="etiqueta">Ventas canceladas (no suman)</div><div id="k-canceladas" class="valor"></div></div>
+        </div>
+        <div class="dos-columnas">
+          <section class="tarjeta" id="tarjeta-plan">
+            <h2>Ventas por plan</h2>
+            <table class="tabla"><thead><tr><th>Plan</th><th class="num">Ventas</th><th class="num">Importe</th></tr></thead>
+              <tbody id="t-plan"></tbody><tfoot><tr><td>Total</td><td id="t-plan-ventas" class="num"></td><td id="t-plan-total" class="num"></td></tr></tfoot></table>
+          </section>
+          <section class="tarjeta corte">
+            <h2>Corte por método de pago</h2>
+            <table class="tabla"><thead><tr><th>Método</th><th class="num">Ventas</th><th class="num">Importe</th></tr></thead>
+              <tbody id="t-metodo"></tbody><tfoot><tr><td>Total</td><td id="t-metodo-ventas" class="num"></td><td id="t-metodo-total" class="num"></td></tr></tfoot></table>
+            <p id="cuadra" class="cuadra"></p>
+          </section>
+        </div>
+        <section class="tarjeta" id="tarjeta-dias">
+          <h2>Ventas por día</h2>
+          <div id="grafica" class="grafica" role="img"></div>
+          <div id="ejes" class="ejes"></div>
+        </section>
+        <!-- Mi corte: lista de las ventas propias del día -->
+        <section class="tarjeta" id="tarjeta-mis-ventas" hidden>
+          <h2>Mis ventas de hoy</h2>
+          <table class="tabla"><thead><tr><th>Folio</th><th>Hora</th><th>Cliente</th><th>Plan</th><th>Método</th><th class="num">Importe</th><th>Estatus</th></tr></thead><tbody id="t-mis"></tbody></table>
+        </section>
+        <p id="pie" class="pie-reporte"></p>
+      </section>
+
+      <!-- Detalle paginado (SF-03) -->
+      <section id="detalle" class="tarjeta" hidden>
+        <div class="encabezado" style="margin-bottom:8px">
+          <h2 style="margin:0">Detalle de ventas</h2>
+          <button type="button" id="btn-volver" class="boton-secundario no-imprimir">Volver al resumen</button>
+        </div>
+        <div style="overflow-x:auto">
+          <table class="tabla"><thead><tr><th>Folio</th><th>Fecha y hora</th><th>Cliente</th><th>Plan</th><th>Método</th><th class="num">Importe</th><th>Registró</th><th>Estatus</th></tr></thead>
+            <tbody id="t-detalle"></tbody></table>
+        </div>
+        <div class="paginacion no-imprimir">
+          <button type="button" id="btn-ant" class="boton-secundario">Anterior</button>
+          <span id="pagina"></span>
+          <button type="button" id="btn-sig" class="boton-secundario">Siguiente</button>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="reportes.js"></script>
+</body>
+</html>

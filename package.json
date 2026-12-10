@@ -14,7 +14,13 @@
     "api:probar": "npm run probar -w apps/api",
     "api:probar:gestion": "npm run probar:gestion -w apps/api",
     "api:probar:calculos": "npm run probar:calculos -w apps/api",
-    "api:probar:venta": "npm run probar:venta -w apps/api"
+    "api:probar:venta": "npm run probar:venta -w apps/api",
+    "api:probar:sesion": "npm run probar:sesion -w apps/api",
+    "api:probar:planes": "npm run probar:planes -w apps/api",
+    "api:probar:reportes": "npm run probar:reportes -w apps/api",
+    "api:probar:calculos-reporte": "npm run probar:calculos-reporte -w apps/api",
+    "api:probar:comparador": "npm run probar:comparador -w apps/api",
+    "api:probar:todo": "npm run probar:todo -w apps/api"
   },
   "dependencies": {
     "cors": "^2.8.6",

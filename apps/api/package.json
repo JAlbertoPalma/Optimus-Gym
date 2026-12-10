@@ -12,11 +12,18 @@
     "probar": "tsx test/humo.ts",
     "probar:gestion": "tsx test/humo-gestion.ts",
     "probar:calculos": "tsx test/calculos-venta.ts",
-    "probar:venta": "tsx test/humo-venta.ts"
+    "probar:venta": "tsx test/humo-venta.ts",
+    "probar:sesion": "tsx test/humo-sesion.ts",
+    "probar:planes": "tsx test/humo-planes.ts",
+    "probar:reportes": "tsx test/humo-reportes.ts",
+    "probar:calculos-reporte": "tsx test/calculos-reporte.ts",
+    "probar:comparador": "tsx test/comparador-huellas.ts",
+    "probar:todo": "tsx test/calculos-venta.ts && tsx test/calculos-reporte.ts && tsx test/comparador-huellas.ts && tsx test/humo.ts && tsx test/humo-gestion.ts && tsx test/humo-venta.ts && tsx test/humo-sesion.ts && tsx test/humo-planes.ts && tsx test/humo-reportes.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
     "@nestjs/core": "^11.0.0",
+    "@nestjs/jwt": "^12.0.5",
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/typeorm": "^11.0.0",
     "@node-rs/argon2": "^2.0.0",
