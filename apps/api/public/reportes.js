@@ -1,7 +1,7 @@
 // Optimus Gym · CU-10 Generar reporte de ventas · interfaz (sin framework ni build).
 // Todos los importes y totales los calcula la API (reportes.service.ts); aquí solo se muestran.
 //  - Con permiso reportes.ver (Administrador): filtros, resumen, detalle paginado y exportación.
-//  - Solo con reportes.ver_propio (Recepción): "Mi corte de hoy" (FA-05), sin filtros.
+//  - Solo con reportes.ver_propio (Recepción): "Mis ventas de hoy" (FA-05), sin filtros.
 // SF-04 Exportar PDF: se usa la impresión del navegador ("Guardar como PDF"). En la app Electron será printToPDF.
 // REGLA DE SEGURIDAD: todo dato de la API se escapa con esc() antes de ir al HTML. El token lo agrega sesion.js.
 const $ = (s) => document.querySelector(s);
@@ -81,23 +81,26 @@ async function generar() {
 $('#filtros').addEventListener('submit', (e) => { e.preventDefault(); generar(); });
 
 // ------------------------------------------------------------------ resumen (FB-01 paso 7)
-function mostrarResumen(d, miCorte = false) {
+function mostrarResumen(d, misVentas = false) {
   $('#detalle').hidden = true;
   $('#resumen').hidden = false;
   const periodo = d.periodo.desde === d.periodo.hasta ? fecha(d.periodo.desde) : `${fecha(d.periodo.desde)} al ${fecha(d.periodo.hasta)}`;
   const filtros = [d.filtros?.plan && `Plan: ${d.filtros.plan}`, d.filtros?.metodoEtiqueta && `Método: ${d.filtros.metodoEtiqueta}`].filter(Boolean);
-  $('#subtitulo').textContent = (miCorte ? 'Tus ventas de hoy · ' : `${NOMBRE_PERIODO[d.periodo.tipo] || ''} · `) + periodo + (filtros.length ? ' · ' + filtros.join(' · ') : '');
+  $('#subtitulo').textContent = (misVentas ? 'Hoy · ' : `${NOMBRE_PERIODO[d.periodo.tipo] || ''} · `) + periodo + (filtros.length ? ' · ' + filtros.join(' · ') : '');
   $('#imp-titulo').textContent = $('#titulo').textContent + ' · ' + $('#subtitulo').textContent;
 
   $('#k-total').textContent = dinero(d.total);
   $('#k-ventas').textContent = d.ventas;
-  if (miCorte) { $('#k-tercero-etq').textContent = 'Efectivo a entregar'; $('#k-tercero').textContent = dinero(d.efectivoAEntregar); }
-  else { $('#k-tercero-etq').textContent = 'Venta promedio'; $('#k-tercero').textContent = dinero(d.promedio); }
+  $('#k-tercero').textContent = dinero(d.promedio);
   $('#k-canceladas').textContent = d.canceladas;
 
-  // Ventas por plan (no aplica en "Mi corte")
-  $('#tarjeta-plan').hidden = miCorte;
-  if (!miCorte) {
+  // Ventas por plan (no aplica en "Mis ventas")
+  $('#desgloses').hidden = misVentas;
+  // Con un solo día la gráfica sería una sola barra: no aporta nada y la tabla por plan usa todo el ancho
+  const variosDias = !misVentas && d.porDia.length > 1;
+  $('#tarjeta-dias').hidden = !variosDias;
+  $('#desgloses').classList.toggle('una', !variosDias);
+  if (!misVentas) {
     $('#t-plan').innerHTML = d.porPlan.length ? d.porPlan.map((p) => `
       <tr><td>${esc(p.plan)}<div class="barra-pct" aria-hidden="true"><span style="width:${Number(p.porcentaje) || 0}%"></span></div></td>
           <td class="num">${p.ventas}</td><td class="num">${dinero(p.total)}<div class="nota">${p.porcentaje}%</div></td></tr>`).join('')
@@ -105,15 +108,8 @@ function mostrarResumen(d, miCorte = false) {
     $('#t-plan-ventas').textContent = d.ventas;
     $('#t-plan-total').textContent = dinero(d.total);
   }
-  // Corte por método: es el corte de caja (RE-08)
-  $('#t-metodo').innerHTML = d.porMetodo.map((m) => `<tr><td>${esc(m.etiqueta)}</td><td class="num">${m.ventas}</td><td class="num">${dinero(m.total)}</td></tr>`).join('');
-  $('#t-metodo-ventas').textContent = d.ventas;
-  $('#t-metodo-total').textContent = dinero(d.total);
-  $('#cuadra').textContent = d.sinVentas ? '' : '✓ ' + (d.mensaje || 'El corte cuadra con el total.');
-
-  // Ventas por día (no aplica en "Mi corte": es un solo día)
-  $('#tarjeta-dias').hidden = miCorte;
-  if (!miCorte) {
+  // Ventas por día (no aplica en "Mis ventas": es un solo día)
+  if (!misVentas) {
     const max = Math.max(0, ...d.porDia.map((x) => x.total));
     const umbralAlto = max * 0.8; // las barras oscuras son los días de mayor venta
     $('#grafica').innerHTML = d.porDia.map((x) => `
@@ -125,9 +121,9 @@ function mostrarResumen(d, miCorte = false) {
     $('#ejes').innerHTML = d.porDia.map((x, i) => `<span>${i % cada === 0 ? esc(fecha(x.fecha, false)) : ''}</span>`).join('');
   }
 
-  // Mi corte: lista de las ventas propias
-  $('#tarjeta-mis-ventas').hidden = !miCorte;
-  if (miCorte) {
+  // Mis ventas: lista de las ventas propias
+  $('#tarjeta-mis-ventas').hidden = !misVentas;
+  if (misVentas) {
     $('#t-mis').innerHTML = d.detalle.length ? d.detalle.map((v) => `
       <tr><td>${esc(v.folio)}</td><td>${esc(v.fechaHora.slice(11))}</td><td>${esc(v.cliente)}</td><td>${esc(v.plan)}</td>
           <td>${esc(NOMBRE_METODO[v.metodo] || v.metodo)}</td><td class="num">${dinero(v.importe)}</td>
@@ -138,10 +134,10 @@ function mostrarResumen(d, miCorte = false) {
   // FA-01: sin ventas → aviso y sin detalle ni exportación
   if (d.sinVentas) aviso(d.mensaje, 'info');
   $('#acciones-reporte').hidden = false;
-  $('#btn-detalle').hidden = miCorte;
+  $('#btn-detalle').hidden = misVentas;
   $('#btn-detalle').disabled = !!d.sinVentas;
-  $('#btn-pdf').disabled = !!d.sinVentas && !miCorte;
-  $('#btn-pdf').textContent = miCorte ? 'Imprimir corte' : 'Exportar PDF';
+  $('#btn-pdf').disabled = !!d.sinVentas && !misVentas;
+  $('#btn-pdf').textContent = misVentas ? 'Imprimir' : 'Exportar PDF';
   // RE-07
   $('#pie').textContent = `Generado el ${d.generadoEn} por ${d.generadoPor?.nombre || ''} (${d.generadoPor?.usuario || ''}).`;
 }
@@ -170,10 +166,10 @@ $('#btn-volver').addEventListener('click', () => { $('#detalle').hidden = true; 
 
 // ------------------------------------------------------------------ SF-04 exportar
 $('#btn-pdf').addEventListener('click', () => {
-  // El nombre propuesto del archivo sale del título de la página: Corte_AAAA-MM-DD
+  // El nombre propuesto del archivo sale del título de la página: Ventas_AAAA-MM-DD
   const tituloAntes = document.title;
-  document.title = 'Corte_' + (ultimo?.periodo?.hasta || new Date().toISOString().slice(0, 10));
-  try { window.print(); } catch { aviso('No fue posible exportar el corte. Intente nuevamente.'); }
+  document.title = 'Ventas_' + (ultimo?.periodo?.hasta || new Date().toISOString().slice(0, 10));
+  try { window.print(); } catch { aviso('No fue posible exportar el reporte. Intente nuevamente.'); }
   finally { document.title = tituloAntes; }
 });
 
@@ -189,8 +185,8 @@ $('#btn-pdf').addEventListener('click', () => {
     if (rp.ok) $('#plan').innerHTML += rp.json.planes.map((p) => `<option value="${p.idTipo}">${esc(p.nombre)}${p.activa ? '' : ' (inactivo)'}</option>`).join('');
     generar(); // FB-01 paso 1: "Hoy" preseleccionado
   } else {
-    // FA-05: Recepción ve solo su corte del día
-    $('#titulo').textContent = 'Mi corte de hoy';
+    // FA-05: Recepción ve solo sus ventas del día
+    $('#titulo').textContent = 'Mis ventas de hoy';
     const r = await api('/reportes/mi-corte');
     if (!r.ok) { aviso(r.json.mensaje || 'No fue posible generar el reporte. Intente nuevamente.'); return; }
     ultimo = { ...r.json, periodo: { ...r.json.periodo, tipo: 'HOY' } };

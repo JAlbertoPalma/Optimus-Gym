@@ -49,6 +49,7 @@ const estado = {
   metodo: 'EFECTIVO',
   clave: crypto.randomUUID(), // una por operación: si se reintenta, el servidor no duplica la venta
   procesando: false,
+  turnoHuella: 0,       // descarta la búsqueda por huella si entretanto se eligió a otro cliente
   turnoCotizacion: 0,   // descarta respuestas viejas si el usuario cambia rápido de plan
 };
 
@@ -106,6 +107,7 @@ async function buscarClientes(campo) {
 }
 
 async function seleccionarCliente(codigo) {
+  estado.turnoHuella++;
   $('#resultados-cliente').hidden = true;
   const r = await api('GET', '/ventas/clientes/' + encodeURIComponent(codigo));
   if (!r.ok) { aviso($('#aviso-cliente'), 'error', r.json.mensaje || 'No se pudo cargar el cliente'); return; }
@@ -116,10 +118,54 @@ async function seleccionarCliente(codigo) {
 }
 
 function deseleccionarCliente() {
+  estado.turnoHuella++;
   if (!estado.cliente) return;
   estado.cliente = null;
   pintarCliente(false);
   cotizar();
+}
+
+// Buscar por huella: toma un toque y pregunta a la API de quién es. El sensor solo ve una parte del dedo, así que si no
+// lo reconoce pide otro toque (hasta 3) y busca con todos. El servidor compara; aquí nunca llegan las huellas guardadas.
+const ICONO_HUELLA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a9 9 0 0 1-1.2 4.5M8 20a12 12 0 0 0 1-5v-4a3 3 0 0 1 6 0v3a15 15 0 0 1-1 6M5 16a9 9 0 0 0 .5-3v-2a6.5 6.5 0 0 1 11.5-4.1M18.500 10.500v3a20 20 0 0 1-.6 4.500M4 8a9 9 0 0 1 14-3.500"/></svg>';
+function pintarBotonHuella(buscando) {
+  const b = $('#btn-huella');
+  b.disabled = buscando;
+  b.innerHTML = ICONO_HUELLA + (buscando ? 'Esperando la huella…' : 'Buscar por huella');
+}
+async function buscarPorHuella() {
+  const TOQUES_MAX = 3;
+  $('#resultados-cliente').hidden = true;
+  deseleccionarCliente();
+  pintarCliente();
+  const turno = ++estado.turnoHuella;
+  const vigente = () => turno === estado.turnoHuella; // false si se eligió otro cliente o se canceló
+  const avisar = (texto, tipo = 'info') => { if (vigente()) aviso($('#aviso-cliente'), tipo, texto); };
+  pintarBotonHuella(true);
+  try {
+    await asegurarLector(avisar);
+    const toques = [];
+    while (vigente() && toques.length < TOQUES_MAX) {
+      const n = toques.length + 1;
+      avisar(n === 1 ? 'Pide al cliente que apoye el dedo en el lector…' : `No se reconoció. Levanta el dedo y vuelve a apoyarlo, un poco movido (intento ${n} de ${TOQUES_MAX})…`);
+      toques.push(await capturarToque('Buscar cliente', n === 1 ? 'Apoya el dedo en el sensor' : `Levántalo y vuelve a apoyarlo · intento ${n} de ${TOQUES_MAX}`));
+      avisar('Buscando…');
+      const r = await api('POST', '/clientes/identificar', { plantillaBase64: plantillaDeToques(toques) });
+      if (!vigente()) return;
+      if (r.ok) {
+        await seleccionarCliente(r.json.codigo);
+        if (estado.cliente?.codigo === r.json.codigo) aviso($('#aviso-cliente'), 'exito', `✔ Huella reconocida: ${estado.cliente.nombre}. Confirma que sea la persona.`);
+        return;
+      }
+      if (r.json.codigo !== 'HUELLA_NO_ENCONTRADA') throw new Error(r.json.mensaje || 'No se pudo buscar por huella');
+    }
+    avisar('No se encontró ningún cliente con esa huella. Búscalo por nombre, celular o código.', 'error');
+  } catch (e) {
+    avisar(e.message, 'error');
+  } finally {
+    terminarCaptura();
+    pintarBotonHuella(false);
+  }
 }
 
 /** @param llenarCampos false cuando recepción está escribiendo (no se le borra lo que teclea). */
@@ -130,7 +176,7 @@ function pintarCliente(llenarCampos = true) {
   const extra = $('#cliente-extra');
   if (!c) {
     if (llenarCampos) CAMPOS_CLIENTE.forEach((s) => ($(s).value = ''));
-    foto.innerHTML = '';
+    foto.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>';
     extra.innerHTML = '';
     insignia.className = 'insignia insignia-neutra'; insignia.textContent = 'Selecciona un cliente';
     return;
@@ -157,7 +203,6 @@ function pintarPlanes() {
   const cont = $('#planes');
   if (!estado.planes.length) {
     cont.innerHTML = '<p class="aviso aviso-error">No hay planes de membresía configurados. Pide al administrador que los registre para poder vender.</p>';
-    actualizarFlecha();
     return;
   }
   cont.innerHTML = estado.planes.map((p) => {
@@ -175,24 +220,9 @@ function pintarPlanes() {
   }).join('');
   cont.querySelectorAll('button[data-tipo]').forEach((b) => b.addEventListener('click', () => {
     estado.idTipo = Number(b.dataset.tipo);
-    const desplazamiento = cont.scrollLeft; // conserva la posición del carrusel al repintar
     pintarPlanes();
-    cont.scrollLeft = desplazamiento;
     cotizar();
   }));
-  actualizarFlecha();
-}
-
-// La flecha solo aparece si hay más planes de los que caben; al llegar al final regresa al inicio.
-function actualizarFlecha() {
-  const cont = $('#planes');
-  $('#btn-mas-planes').hidden = cont.scrollWidth <= cont.clientWidth + 1;
-}
-function moverCarrusel() {
-  const cont = $('#planes');
-  const alFinal = cont.scrollLeft + cont.clientWidth >= cont.scrollWidth - 1;
-  const tarjeta = cont.querySelector('.plan');
-  cont.scrollLeft = alFinal ? 0 : cont.scrollLeft + (tarjeta ? tarjeta.offsetWidth + 14 : cont.clientWidth);
 }
 
 // ------------------------------------------------------------------ cotización (servidor)
@@ -396,7 +426,7 @@ function mostrarRecibo(rc, imprimir) {
       </div>
       <div class="recibo-acciones">
         <button type="button" class="boton-secundario" id="btn-imprimir">Imprimir</button>
-        <button type="button" class="boton-cobrar" id="btn-nueva-venta">Nueva venta</button>
+        <button type="button" class="boton-cobrar" id="btn-finalizar">Finalizar</button>
       </div>
     </div>`;
   zona.hidden = false;
@@ -405,14 +435,15 @@ function mostrarRecibo(rc, imprimir) {
     try { window.print(); } catch { aviso($('#mensaje-cobro'), 'error', '✘ No se pudo abrir la impresión; usa el botón Imprimir del recibo.'); }
   };
   $('#btn-imprimir').addEventListener('click', imprimirRecibo);
-  $('#btn-nueva-venta').addEventListener('click', () => { zona.hidden = true; zona.innerHTML = ''; document.body.classList.remove('con-recibo'); reiniciar(); aviso($('#mensaje-cobro'), 'exito', ''); });
-  $('#btn-nueva-venta').focus();
+  $('#btn-finalizar').addEventListener('click', () => { zona.hidden = true; zona.innerHTML = ''; document.body.classList.remove('con-recibo'); reiniciar(); aviso($('#mensaje-cobro'), 'exito', ''); });
+  $('#btn-finalizar').focus();
   if (imprimir) setTimeout(imprimirRecibo, 50); // deja que el navegador pinte el recibo antes de imprimir
 }
 
 // ------------------------------------------------------------------ cancelar / reiniciar
 // Limpia TODO lo temporal de la operación (no se guardó nada) y genera una clave nueva.
 function reiniciar() {
+  estado.turnoHuella++;
   estado.cliente = null; estado.idTipo = null; estado.cotizacion = null;
   estado.metodo = 'EFECTIVO';
   estado.clave = crypto.randomUUID();
@@ -461,17 +492,14 @@ window.addEventListener('DOMContentLoaded', async () => {
     if (e.key === 'Enter' && resultados.length === 1 && !$('#resultados-cliente').hidden) seleccionarCliente(resultados[0].codigo);
     if (e.key === 'Escape') $('#resultados-cliente').hidden = true;
   }));
-  // Huella: el lector biométrico todavía no está integrado (el comparador del CU-02 es simulado).
-  // No se simula una lectura exitosa: solo se informa.
-  $('#btn-huella').addEventListener('click', () => aviso($('#aviso-cliente'), 'info',
-    'La búsqueda por huella requiere integrar el lector biométrico (SDK), que aún no está conectado. Busca al cliente por nombre, código o celular.'));
-  $('#btn-mas-planes').addEventListener('click', moverCarrusel);
-  window.addEventListener('resize', actualizarFlecha);
+  pintarBotonHuella(false);
+  $('#btn-huella').addEventListener('click', buscarPorHuella);
   $('#metodo').addEventListener('change', (e) => { estado.metodo = e.target.value; pintarMetodos(); });
   $('#recibe').addEventListener('input', actualizarCambio);
   $('#btn-cobrar').addEventListener('click', cobrar);
   $('#btn-cancelar').addEventListener('click', cancelar);
 
+  pintarCliente();
   pintarCotizacion();
   await cargarCatalogo();
   const codigo = new URLSearchParams(location.search).get('cliente');

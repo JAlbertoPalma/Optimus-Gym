@@ -19,7 +19,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
 import { AppModule } from './app.module';
 import { ErrorNegocio, FiltroErrores } from './comun/errores';
-import { BLOQUEO_MIN, INACTIVIDAD_MIN, MAX_INTENTOS, SESION_HORAS } from './auth/sesion';
+import { BLOQUEO_MIN, INACTIVIDAD_MIN, LOGIN_ACTIVO, MAX_INTENTOS, SESION_HORAS } from './auth/sesion';
 import { ZONA_HORARIA } from './comun/zona-horaria';
 import { CALIDAD_MINIMA, UMBRAL_DUPLICADO } from './huellas/comparador-huellas.service';
 
@@ -71,11 +71,12 @@ async function bootstrap() {
   // Sirve los archivos de la carpeta /public: por eso http://localhost:3000 abre index.html
   app.useStaticAssets(join(__dirname, '..', 'public'));
 
-  // Todas las rutas quedan bajo /api/v1 (ej. /api/v1/clientes), excepto /health
-  app.setGlobalPrefix('api/v1', { exclude: ['health'] });
+  // Todas las rutas quedan bajo /api/v1 (ej. /api/v1/clientes), excepto /health y /config.js
+  app.setGlobalPrefix('api/v1', { exclude: ['health', 'config.js'] });
 
   // Permite que páginas de otros orígenes (ej. la futura app Electron) llamen a la API
-  app.enableCors();
+  // (con el login apagado no: cualquier página abierta en el navegador podría usar la API como administrador)
+  if (LOGIN_ACTIVO()) app.enableCors();
 
   // Cualquier error lanzado en la app pasa por FiltroErrores (comun/errores.ts)
   app.useGlobalFilters(new FiltroErrores());
@@ -90,7 +91,12 @@ async function bootstrap() {
   }));
 
   const puerto = Number(process.env.PORT ?? 3000);
-  await app.listen(puerto);
+  if (LOGIN_ACTIVO()) await app.listen(puerto);
+  else {
+    // Sin login cualquiera que alcance el puerto sería administrador: solo se atiende a esta computadora
+    await app.listen(puerto, 'localhost');
+    console.warn('Login APAGADO: se entra directo como administrador y solo desde esta computadora. Para encenderlo: LOGIN_ACTIVO=true en apps/api/.env');
+  }
   console.log(`API OptimusGym en http://localhost:${puerto}  (demo web en /, salud: /health)`);
 }
 bootstrap();

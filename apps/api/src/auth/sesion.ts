@@ -19,6 +19,12 @@ export interface Sesion {
   expira: string;
 }
 
+/**
+ * Inicio de sesión apagado mientras no se use: solo LOGIN_ACTIVO=true en .env lo enciende.
+ * Apagado, toda petición sin token se atiende como el administrador (AuthService.sesionSinLogin).
+ */
+export const LOGIN_ACTIVO = () => process.env.LOGIN_ACTIVO === 'true';
+
 export const CLAVE_PERMISOS = 'og:permisos';
 export const CLAVE_PUBLICO = 'og:publico';
 

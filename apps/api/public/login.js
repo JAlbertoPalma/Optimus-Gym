@@ -7,6 +7,12 @@ const btn = $('#entrar');
 const params = new URLSearchParams(location.search);
 let bdDisponible = true;
 
+// Login apagado (LOGIN_ACTIVO en .env): no hay nada que pedir, se va directo al sistema
+if (window.OG_SIN_LOGIN) {
+  const volver = params.get('volver');
+  location.replace(volver && volver.startsWith('/') && !volver.startsWith('//') && !volver.includes('login.html') ? volver : 'panel.html');
+}
+
 function mensaje(texto, tipo = 'error') {
   const m = $('#mensaje');
   m.textContent = texto;

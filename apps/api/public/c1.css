@@ -34,11 +34,13 @@ body { margin: 0; background: var(--fondo); color: var(--texto); font: 14px/1.45
 .usuario-nombre { color: #fff; font-weight: 700; font-size: 15px; }
 .usuario-rol { color: #8d98a5; font-size: 12px; }
 .lateral nav { display: flex; flex-direction: column; }
-.nav-item { padding: 10px 16px; color: #c9d1da; text-decoration: none; border-left: 3px solid transparent; }
+.nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 16px; color: #c9d1da; text-decoration: none; border-left: 3px solid transparent; }
 a.nav-item:hover { background: var(--lateral-activo); color: #fff; }
 .nav-item.activo { background: #11181f; color: #fff; font-weight: 700; border-left-color: var(--acento); }
+svg.icono { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-item.activo svg.icono { color: var(--acento); }
 .nav-item.deshabilitado { opacity: .5; cursor: not-allowed; }
-.principal { flex: 1; padding: 22px 28px 40px; min-width: 0; }
+.principal { flex: 1; padding: 22px 28px 40px; min-width: 0; max-width: 1280px; margin: 0 auto; } /* en pantallas anchas no se estira */
 .encabezado { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 18px; }
 .encabezado h1 { margin: 0; font-size: 26px; font-weight: 800; }
 .subtitulo { color: var(--texto-secundario); margin: 2px 0 0; }
@@ -51,6 +53,11 @@ a.nav-item:hover { background: var(--lateral-activo); color: #fff; }
 .indicador .etiqueta { color: var(--texto-secundario); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
 .indicador .valor { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .indicador .detalle { color: var(--texto-secundario); font-size: 12px; }
+a.acceso-directo { text-decoration: none; color: inherit; padding: 20px; transition: border-color .12s, box-shadow .12s; }
+a.acceso-directo:hover { border-color: var(--acento); box-shadow: 0 4px 14px rgba(28, 39, 51, .08); }
+.acceso-directo .valor { font-size: 18px; margin-top: 12px; }
+.circulo { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--acento-suave); color: var(--acento-oscuro); }
+.circulo svg.icono { width: 22px; height: 22px; }
 .indicador.destacado { border-color: var(--acento); box-shadow: inset 4px 0 0 var(--acento); }
 @media (max-width: 900px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
@@ -58,12 +65,23 @@ a.nav-item:hover { background: var(--lateral-activo); color: #fff; }
 label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
 input, select, textarea {
   width: 100%; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 5px;
-  font: inherit; background: var(--campo); color: var(--texto);
+  font: inherit; background: var(--campo); color: var(--texto); transition: border-color .12s, background .12s;
 }
+input:hover:not(:disabled), select:hover:not(:disabled), textarea:hover { border-color: #b4bcc5; }
+input:focus, select:focus, textarea:focus { background: var(--blanco); border-color: var(--acento); }
+::placeholder { color: #98a2ad; }
 textarea { resize: vertical; min-height: 60px; }
 input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
 .con-error { border-color: var(--rojo) !important; background: #fff8f8; }
 .error-campo { color: var(--rojo); font-size: 12px; min-height: 0; margin-top: 3px; }
+/* * = obligatorio · (opcional) = se puede dejar vacío */
+.req { color: var(--rojo); font-weight: 700; }
+.opc { color: var(--texto-secundario); font-weight: 400; font-size: 12px; }
+/* Título de cada bloque de un formulario, con su número */
+.titulo-paso { display: flex; align-items: center; gap: 10px; }
+.paso { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--acento); color: #fff; font-size: 14px; font-weight: 800; flex-shrink: 0; }
+.boton-claro { display: inline-block; text-decoration: none; font-weight: 600; border-radius: 6px; padding: 9px 16px; background: var(--blanco); color: var(--texto); border: 1px solid var(--borde); }
+.boton-claro:hover { background: #f3f4f6; }
 button { font: inherit; font-weight: 600; border: 0; border-radius: 6px; padding: 9px 16px; cursor: pointer; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 .boton-primario { background: var(--acento); color: #fff; }

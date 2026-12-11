@@ -9,6 +9,9 @@ import { ArrayMaxSize, IsArray, IsEmail, IsIn, IsInt, IsNotEmpty, IsOptional, Is
 // Se usa con @Transform para limpiar el teléfono antes de validarlo.
 const soloDigitos = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/[\s().-]/g, '') : value);
 
+// Correo opcional: sin espacios alrededor, y vacío = sin correo (null).
+export const correoOpcional = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || null : value);
+
 // Corresponde a datosCliente.contactoEmergencia en index.html
 export class ContactoEmergenciaDto {
   @IsString() @IsNotEmpty() @MaxLength(120) nombre: string;
@@ -37,6 +40,11 @@ export class HuellaDto {
   @IsInt() @Min(0) @Max(100) calidad: number;
 }
 
+// POST /clientes/identificar: huella recién capturada para buscar a qué cliente pertenece (CU-04, "Buscar por huella")
+export class IdentificarHuellaDto {
+  @IsString() @IsNotEmpty() @MaxLength(32768, { message: 'La plantilla de huella es demasiado grande' }) plantillaBase64: string;
+}
+
 // Objeto principal que recibe POST /api/v1/clientes.
 // El "?" marca un campo opcional (siempre va junto con @IsOptional).
 export class RegistrarClienteDto {
@@ -47,7 +55,7 @@ export class RegistrarClienteDto {
   @IsIn(['F', 'M', 'O'], { message: 'El sexo debe ser F, M u O' }) sexo: 'F' | 'M' | 'O';
   @Transform(soloDigitos)
   @Matches(/^\d{10}$/, { message: 'El teléfono debe tener 10 dígitos' }) telefono: string;
-  @IsEmail({}, { message: 'Correo con formato inválido' }) correo: string;
+  @IsOptional() @Transform(correoOpcional) @IsEmail({}, { message: 'Correo con formato inválido' }) correo?: string | null;
   // @ValidateNested + @Type: valida también el objeto interno usando su propio DTO
   @ValidateNested() @Type(() => ContactoEmergenciaDto) contactoEmergencia: ContactoEmergenciaDto;
   @IsOptional() @IsString() @MaxLength(250) observacionesAcceso?: string;

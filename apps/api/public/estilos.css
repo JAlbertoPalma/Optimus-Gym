@@ -53,18 +53,15 @@ a.boton-primario:hover { background: var(--acento-oscuro); }
 .modal button.cerrar:hover { background: none; color: var(--texto); }
 
 /* ---------- Huellas en el alta: una fila por dedo (índices obligatorios + opcionales) ---------- */
-.nota-huellas { color: var(--texto-secundario); margin: 0 0 10px; }
 .lista-dedos { display: grid; gap: 8px; }
+#app .fila-dedo button { padding: 7px 12px; font-size: 13px; }
 .fila-dedo { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 6px; background: var(--campo); }
 .fila-dedo.capturada { border-color: #b8dfc7; background: var(--verde-suave); }
-.fila-dedo canvas { width: 60px; height: 48px; image-rendering: pixelated; background: #11181f; border-radius: 4px; flex-shrink: 0; }
+.fila-dedo canvas { width: 60px; height: 48px; image-rendering: pixelated; background: #dfe4e9; border-radius: 4px; flex-shrink: 0; }
 .fila-dedo .info-dedo { flex: 1; min-width: 0; }
 #app .fila-dedo button, .modal .fila-dedo button { margin: 0; }
 .estado-dedo { color: var(--texto-secundario); font-size: 13px; }
 .fila-dedo.capturada .estado-dedo { color: var(--verde); font-weight: 600; }
-.obligatorio, .opcional { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-left: 4px; }
-.obligatorio { background: var(--acento-suave); color: var(--acento-oscuro); }
-.opcional { background: #eceff2; color: #59636e; }
 .agregar-dedo { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
 .agregar-dedo select { width: auto; min-width: 200px; }
 .estado-lector { margin-top: 10px; padding: 9px 12px; border-radius: 6px; border: 1px solid #c8d8ef; background: #eaf1fb; color: #1e3a5f; }
@@ -87,3 +84,21 @@ a.boton-primario:hover { background: var(--acento-oscuro); }
 .registro-exitoso .codigo-asignado { font-size: 18px; margin-top: 4px; }
 .registro-exitoso .codigo-asignado strong { font-size: 40px; letter-spacing: 4px; margin-left: 8px; vertical-align: middle; color: #0f4a28; font-variant-numeric: tabular-nums; }
 .registro-exitoso small { color: #2d6b45; font-weight: 400; margin-top: 2px; }
+
+/* ---------- Alta de cliente: datos a la izquierda, huellas a la derecha y botones siempre visibles abajo ---------- */
+.alta-columnas { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 16px; align-items: stretch; }
+.alta-columnas > div { display: flex; flex-direction: column; }
+#app .alta-columnas section { margin-bottom: 16px; }
+.alta-columnas > div > section:first-child { flex: 1; }
+.campos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px 14px; }
+.campos .c2 { grid-column: span 2; }
+.campos .c4 { grid-column: span 4; }
+.agregar-dedo select { flex: 1; min-width: 0; }
+.agregar-dedo button { white-space: nowrap; }
+.barra-guardar { position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: flex-end; align-items: center; gap: 8px; background: var(--blanco); border: 1px solid var(--borde); border-radius: var(--radio); padding: 12px 18px; box-shadow: 0 -4px 14px rgba(28, 39, 51, .07); }
+.barra-guardar .mensaje { flex: 1; margin: 0; }
+@media (max-width: 1080px) { .alta-columnas { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 720px) { .campos .c2, .campos .c4 { grid-column: 1 / -1; } .barra-guardar { flex-wrap: wrap; } }
+
+/* Iniciales del cliente en la lista */
+.avatar { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; margin-right: 10px; border-radius: 50%; background: var(--acento-suave); color: var(--acento-oscuro); font-size: 12px; font-weight: 700; }

@@ -5,10 +5,13 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Optimus Gym · Reporte de ventas</title>
   <link rel="stylesheet" href="c1.css">
+  <script src="config.js"></script>
   <script src="sesion.js"></script>
   <style>
     .dos-columnas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; }
-    .corte { border-color: var(--acento); }
+    .dos-columnas.una { grid-template-columns: 1fr; }
+    #tarjeta-dias { align-self: start; }
+    #tarjeta-dias .grafica { height: 260px; }
     .barra-pct { height: 6px; background: #edf0f2; border-radius: 3px; overflow: hidden; margin-top: 4px; }
     .barra-pct > span { display: block; height: 100%; background: var(--acento); }
     .grafica { display: flex; align-items: flex-end; gap: 4px; height: 170px; padding: 8px 0 0; border-bottom: 1px solid var(--borde); overflow-x: auto; }
@@ -17,7 +20,6 @@
     .grafica .bar.alto { background: var(--acento-oscuro); }
     .ejes { display: flex; gap: 4px; overflow: hidden; }
     .ejes span { flex: 1 0 18px; text-align: center; font-size: 11px; color: var(--texto-secundario); }
-    .cuadra { color: var(--verde); font-weight: 700; }
     .pie-reporte { color: var(--texto-secundario); font-size: 12px; margin-top: 12px; }
     .paginacion { display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
     .solo-impresion { display: none; }
@@ -34,7 +36,8 @@
   </style>
 </head>
 <body data-permiso="reportes.ver reportes.ver_propio">
-  <!-- CU-10 Generar reporte de ventas. Administrador: reporte completo. Recepción: "Mi corte de hoy" (FA-05). -->
+  <!-- CU-10 Generar reporte de ventas. Administrador: reporte completo. Recepción: "Mis ventas de hoy" (FA-05).
+       El corte de caja (fondo inicial, fondo final y efectivo contado) NO va aquí: será un caso de uso aparte. -->
   <div class="contenedor">
     <aside class="lateral">
       <div class="marca"><img src="logo.png" alt="Optimus Gym"></div>
@@ -80,25 +83,19 @@
           <div class="indicador"><div class="etiqueta" id="k-tercero-etq">Venta promedio</div><div id="k-tercero" class="valor"></div></div>
           <div class="indicador"><div class="etiqueta">Ventas canceladas (no suman)</div><div id="k-canceladas" class="valor"></div></div>
         </div>
-        <div class="dos-columnas">
+        <div class="dos-columnas" id="desgloses">
           <section class="tarjeta" id="tarjeta-plan">
             <h2>Ventas por plan</h2>
             <table class="tabla"><thead><tr><th>Plan</th><th class="num">Ventas</th><th class="num">Importe</th></tr></thead>
               <tbody id="t-plan"></tbody><tfoot><tr><td>Total</td><td id="t-plan-ventas" class="num"></td><td id="t-plan-total" class="num"></td></tr></tfoot></table>
           </section>
-          <section class="tarjeta corte">
-            <h2>Corte por método de pago</h2>
-            <table class="tabla"><thead><tr><th>Método</th><th class="num">Ventas</th><th class="num">Importe</th></tr></thead>
-              <tbody id="t-metodo"></tbody><tfoot><tr><td>Total</td><td id="t-metodo-ventas" class="num"></td><td id="t-metodo-total" class="num"></td></tr></tfoot></table>
-            <p id="cuadra" class="cuadra"></p>
+          <section class="tarjeta" id="tarjeta-dias">
+            <h2>Ventas por día</h2>
+            <div id="grafica" class="grafica" role="img"></div>
+            <div id="ejes" class="ejes"></div>
           </section>
         </div>
-        <section class="tarjeta" id="tarjeta-dias">
-          <h2>Ventas por día</h2>
-          <div id="grafica" class="grafica" role="img"></div>
-          <div id="ejes" class="ejes"></div>
-        </section>
-        <!-- Mi corte: lista de las ventas propias del día -->
+        <!-- Mis ventas (Recepción): lista de las ventas propias del día -->
         <section class="tarjeta" id="tarjeta-mis-ventas" hidden>
           <h2>Mis ventas de hoy</h2>
           <table class="tabla"><thead><tr><th>Folio</th><th>Hora</th><th>Cliente</th><th>Plan</th><th>Método</th><th class="num">Importe</th><th>Estatus</th></tr></thead><tbody id="t-mis"></tbody></table>

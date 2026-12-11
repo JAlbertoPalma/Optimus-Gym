@@ -70,7 +70,7 @@ export class ReportesService {
       const efectivo = r.porMetodo.find((x) => x.metodo === 'EFECTIVO')!;
       const ventas = await this.listaVentas(m, alcance.where.replace(`pa.estatus = 'PAGADO'`, 'true'), alcance.params, '');
       return {
-        periodo, total: r.total, ventas: r.ventas, canceladas: r.canceladas, porMetodo: r.porMetodo,
+        periodo, total: r.total, ventas: r.ventas, promedio: r.promedio, canceladas: r.canceladas, porMetodo: r.porMetodo,
         efectivoAEntregar: efectivo.total, sinVentas: r.sinVentas, mensaje: r.mensaje,
         detalle: ventas, ...(await this.generacion(m, s)),
       };

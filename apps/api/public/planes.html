@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Optimus Gym · Planes de membresía</title>
   <link rel="stylesheet" href="c1.css">
+  <script src="config.js"></script>
   <script src="sesion.js"></script>
   <style>
     .rejilla-form { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(220px, 1fr); gap: 22px; }
@@ -23,6 +24,21 @@
     .previa .nombre { font-weight: 800; font-size: 17px; }
     .previa .precio { font-size: 26px; font-weight: 800; margin: 6px 0; }
     .previa .meta { color: var(--texto-secundario); font-size: 13px; }
+    .rejilla-planes { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+    .rejilla-planes .vacio { grid-column: 1 / -1; }
+    .tarjeta-plan { display: flex; flex-direction: column; border: 1px solid var(--borde); border-top: 4px solid var(--acento); border-radius: var(--radio); padding: 14px 16px 10px; }
+    .tarjeta-plan .titulo { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .tarjeta-plan .nombre { font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
+    .tarjeta-plan .precio { font-size: 26px; font-weight: 800; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+    .tarjeta-plan .precio small { font-size: 13px; font-weight: 600; color: var(--texto-secundario); }
+    .tarjeta-plan .detalles { margin: 6px 0 10px; flex: 1; }
+    .tarjeta-plan dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+    .tarjeta-plan dt { color: var(--texto-secundario); }
+    .tarjeta-plan dd { margin: 0; text-align: right; font-weight: 600; }
+    .tarjeta-plan .pie { display: flex; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf0f2; }
+    .tarjeta-plan .pie button { flex: 1; padding: 7px 8px; font-size: 13px; }
+    .tarjeta-plan.inactiva { border-top-color: #b4bcc5; background: #fafbfc; }
+    .tarjeta-plan.inactiva .nombre, .tarjeta-plan.inactiva .precio { color: var(--texto-secundario); }
     .confirmacion { margin-top: 12px; }
     @media (max-width: 760px) { .rejilla-form { grid-template-columns: 1fr; } }
   </style>
@@ -55,15 +71,10 @@
         <div class="barra-filtros">
           <div class="crece"><label for="q">Buscar plan</label><input id="q" type="search" placeholder="Nombre del plan" autocomplete="off"></div>
           <div><label for="estado">Estado</label>
-            <select id="estado"><option value="TODOS">Todos</option><option value="ACTIVOS">Activos</option><option value="INACTIVOS">Inactivos</option></select>
+            <select id="estado"><option value="ACTIVOS">Activos</option><option value="TODOS">Todos</option><option value="INACTIVOS">Inactivos</option></select>
           </div>
         </div>
-        <div style="overflow-x:auto">
-          <table class="tabla">
-            <thead><tr><th>Plan</th><th class="num">Duración</th><th class="num">Precio</th><th>Días de venta</th><th class="num">Vigentes</th><th>Estado</th><th class="acciones">Acciones</th></tr></thead>
-            <tbody id="filas"><tr><td colspan="7" class="vacio">Cargando…</td></tr></tbody>
-          </table>
-        </div>
+        <div id="filas" class="rejilla-planes"><p class="vacio">Cargando…</p></div>
       </section>
     </main>
   </div>
@@ -76,20 +87,20 @@
       <form id="form-plan" novalidate>
         <div class="rejilla-form">
           <div>
-            <label for="f-nombre">Nombre *</label>
+            <label for="f-nombre">Nombre <span class="req">*</span></label>
             <input id="f-nombre" maxlength="60" autocomplete="off">
             <div class="error-campo" data-error="nombre"></div>
             <div class="fila-dos">
-              <div><label for="f-duracion">Duración (días) *</label><input id="f-duracion" type="number" min="1" max="3650" step="1" inputmode="numeric"><div class="error-campo" data-error="duracionDias"></div></div>
-              <div><label for="f-precio">Precio (MXN) *</label><input id="f-precio" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"><div class="error-campo" data-error="precio"></div></div>
+              <div><label for="f-duracion">Duración (días) <span class="req">*</span></label><input id="f-duracion" type="number" min="1" max="3650" step="1" inputmode="numeric"><div class="error-campo" data-error="duracionDias"></div></div>
+              <div><label for="f-precio">Precio (MXN) <span class="req">*</span></label><input id="f-precio" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00"><div class="error-campo" data-error="precio"></div></div>
             </div>
-            <label id="l-dias">Días de venta *</label>
+            <label id="l-dias">Días de venta <span class="req">*</span></label>
             <div id="f-dias" class="dias" role="group" aria-labelledby="l-dias"></div>
             <div class="error-campo" data-error="diasSemana"></div>
-            <label for="f-dias-mes">Solo ciertos días del mes (opcional)</label>
+            <label for="f-dias-mes">Solo ciertos días del mes <span class="opc">(opcional)</span></label>
             <input id="f-dias-mes" placeholder="Ej. 1, 15  ·  vacío = todos los días del mes" autocomplete="off">
             <div class="error-campo" data-error="diasMes"></div>
-            <label for="f-detalles">Detalles</label>
+            <label for="f-detalles">Detalles <span class="opc">(opcional)</span></label>
             <textarea id="f-detalles" maxlength="250" placeholder="Qué incluye, requisitos (ej. credencial escolar)…"></textarea>
             <div class="error-campo" data-error="detalles"></div>
           </div>

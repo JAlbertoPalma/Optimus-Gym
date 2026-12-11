@@ -95,6 +95,7 @@ export class AuthService {
 
   /** SF-01: cierra la sesión. Después el token ya no sirve aunque su firma siga vigente. */
   async logout(s: Sesion) {
+    if (!s.idSesion) return { mensaje: 'Sesión cerrada' }; // login apagado: no hay sesión que cerrar
     await this.ds.transaction(async (m) => {
       await m.query(`UPDATE sesion SET cierre = now(), motivo_cierre = 'LOGOUT' WHERE id_sesion = $1 AND cierre IS NULL`, [s.idSesion]);
       await m.query(
@@ -141,14 +142,7 @@ export class AuthService {
       throw new ErrorNegocio('SESION_EXPIRADA', MSG_EXPIRADA, 401);
     }
 
-    const [e] = await this.ds.query(
-      `SELECT e.nombre_usuario AS usuario, e.estatus, trim(p.nombres || ' ' || p.apellido_paterno) AS nombre,
-              coalesce((SELECT array_agg(r.nombre ORDER BY r.nombre) FROM empleado_rol er JOIN rol r USING (id_rol)
-                         WHERE er.id_persona = e.id_persona), '{}') AS roles,
-              coalesce((SELECT array_agg(DISTINCT pe.clave ORDER BY pe.clave) FROM empleado_rol er
-                          JOIN rol_permiso rp USING (id_rol) JOIN permiso pe USING (id_permiso)
-                         WHERE er.id_persona = e.id_persona), '{}') AS permisos
-         FROM empleado e JOIN persona p USING (id_persona) WHERE e.id_persona = $1`, [p.sub]);
+    const e = await this.datosEmpleado(p.sub);
     // Suspendida o dada de baja mientras tenía la sesión abierta → se cierra
     if (!e || e.estatus !== 'ACTIVO') {
       await this.ds.query(`UPDATE sesion SET cierre = now(), motivo_cierre = 'VENCIDA' WHERE id_sesion = $1 AND cierre IS NULL`, [p.sid]);
@@ -156,6 +150,34 @@ export class AuthService {
     }
     return { idSesion: p.sid, idEmpleado: p.sub, usuario: e.usuario, nombre: e.nombre, roles: e.roles, permisos: e.permisos,
       inicio: viva.inicio, expira: viva.expira };
+  }
+
+  /**
+   * Login apagado (LOGIN_ACTIVO distinto de true): la petición se atiende como el administrador, sin crear sesión.
+   * Así las ventas, los cambios y la auditoría siguen quedando a nombre de un empleado.
+   */
+  async sesionSinLogin(): Promise<Sesion> {
+    const [a] = await this.ds.query(
+      `SELECT e.id_persona FROM empleado e JOIN empleado_rol er USING (id_persona) JOIN rol r USING (id_rol)
+        WHERE r.nombre = 'Administrador' AND e.estatus = 'ACTIVO'
+        ORDER BY (e.nombre_usuario = 'admin') DESC, e.id_persona LIMIT 1`);
+    if (!a) throw new ErrorNegocio('SIN_ADMINISTRADOR', 'No hay un administrador activo. Ejecuta npm run db:semilla.', 500);
+    const e = await this.datosEmpleado(a.id_persona);
+    return { idSesion: '', idEmpleado: a.id_persona, usuario: e.usuario, nombre: e.nombre, roles: e.roles, permisos: e.permisos,
+      inicio: '', expira: '' };
+  }
+
+  /** Nombre, estatus, roles y permisos de un empleado. */
+  private async datosEmpleado(idEmpleado: number) {
+    const [e] = await this.ds.query(
+      `SELECT e.nombre_usuario AS usuario, e.estatus, trim(p.nombres || ' ' || p.apellido_paterno) AS nombre,
+              coalesce((SELECT array_agg(r.nombre ORDER BY r.nombre) FROM empleado_rol er JOIN rol r USING (id_rol)
+                         WHERE er.id_persona = e.id_persona), '{}') AS roles,
+              coalesce((SELECT array_agg(DISTINCT pe.clave ORDER BY pe.clave) FROM empleado_rol er
+                          JOIN rol_permiso rp USING (id_rol) JOIN permiso pe USING (id_permiso)
+                         WHERE er.id_persona = e.id_persona), '{}') AS permisos
+         FROM empleado e JOIN persona p USING (id_persona) WHERE e.id_persona = $1`, [idEmpleado]);
+    return e;
   }
 
   private async auditar(idEmpleado: number | null, accion: string, detalle: string) {

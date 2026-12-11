@@ -4,8 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Optimus Gym · Cobrar membresía</title>
+  <!-- Mismos estilos base que el resto del sistema (c1.css) + lo propio de la venta (venta.css) -->
+  <link rel="stylesheet" href="c1.css">
   <link rel="stylesheet" href="venta.css">
   <!-- CU-01: exige sesión, agrega el token a cada llamada y arma el menú según el rol -->
+  <script src="config.js"></script>
   <script src="sesion.js"></script>
 </head>
 <body data-permiso="ventas.registrar">
@@ -37,8 +40,8 @@
       <div class="rejilla">
         <!-- ======================= Columna izquierda ======================= -->
         <div class="columna">
-          <section aria-labelledby="t-cliente">
-            <h2 id="t-cliente">Cliente</h2>
+          <section class="tarjeta" aria-labelledby="t-cliente">
+            <h2 id="t-cliente" class="titulo-paso"><span class="paso">1</span>Cliente</h2>
             <div class="cliente">
               <div class="cliente-campos">
                 <!-- Los tres campos sirven para BUSCAR; al elegir un cliente se llenan con sus datos -->
@@ -57,7 +60,7 @@
                     <input id="c-codigo" data-busca autocomplete="off" placeholder="00000" inputmode="numeric">
                   </div>
                 </div>
-                <div class="centro"><button id="btn-huella" type="button" class="boton-azul">Buscar por huella</button></div>
+                <button id="btn-huella" type="button" class="boton-secundario boton-huella"></button>
                 <p id="aviso-cliente" class="aviso" hidden></p>
                 <div id="cliente-extra"></div>
               </div>
@@ -65,19 +68,16 @@
             </div>
           </section>
 
-          <section aria-labelledby="t-plan">
-            <h2 id="t-plan">Plan</h2>
-            <div class="carrusel">
-              <div id="planes" class="planes"><p class="nota">Cargando planes…</p></div>
-              <button id="btn-mas-planes" type="button" class="flecha" aria-label="Ver más planes" hidden>&#10140;</button>
-            </div>
+          <section class="tarjeta" aria-labelledby="t-plan">
+            <h2 id="t-plan" class="titulo-paso"><span class="paso">2</span>Plan</h2>
+            <div id="planes" class="planes"><p class="nota">Cargando planes…</p></div>
           </section>
         </div>
 
         <!-- ======================= Columna derecha ======================= -->
-        <div class="columna">
+        <div class="columna tarjeta cobro">
           <section aria-labelledby="t-resumen">
-            <h2 id="t-resumen">Resumen del cobro</h2>
+            <h2 id="t-resumen" class="titulo-paso"><span class="paso">3</span>Cobro</h2>
             <div id="resumen" class="resumen"><p class="nota">Selecciona un plan.</p></div>
           </section>
 
@@ -117,6 +117,7 @@
   <!-- Recibo: fuera del layout para que al imprimir solo salga esta zona (ver @media print en venta.css) -->
   <div id="zona-recibo" hidden></div>
 
+  <script src="huella.js"></script>
   <script src="venta.js"></script>
 </body>
 </html>

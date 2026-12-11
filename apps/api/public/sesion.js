@@ -6,11 +6,14 @@
 //  4. Cierra la sesión tras 30 min sin actividad en la pantalla (RE-04; el servidor también lo verifica).
 //  5. Arma el menú con las opciones que permite el rol (FB-01 paso 9) y el botón Cerrar sesión (SF-01).
 //  6. Si la página exige un permiso (<body data-permiso="…">) que el rol no tiene → manda al Panel (FA-08).
+// Con el login apagado (config.js deja window.OG_SIN_LOGIN) solo se hacen 5 y 6, sin Cerrar sesión: se entra como administrador.
 // El token se guarda en sessionStorage: se borra al cerrar la pestaña o la ventana.
 (function () {
   const CLAVE = 'og.sesion';
   const leer = () => { try { return JSON.parse(sessionStorage.getItem(CLAVE) || 'null'); } catch { return null; } };
-  const guardada = leer();
+  const sinLogin = window.OG_SIN_LOGIN || null;
+  if (sinLogin) sessionStorage.removeItem(CLAVE); // un token de antes ya no se usa
+  const guardada = sinLogin || leer();
 
   function irALogin(motivo) {
     sessionStorage.removeItem(CLAVE);
@@ -18,12 +21,12 @@
     location.replace('login.html?volver=' + encodeURIComponent(volver) + (motivo ? '&motivo=' + motivo : ''));
   }
 
-  if (!guardada?.token) { irALogin(); return; }
+  if (!sinLogin && !guardada?.token) { irALogin(); return; }
 
   // ---------------------------------------------------------------- 2 y 3: token en cada llamada
   const fetchOriginal = window.fetch.bind(window);
   let expirada = false;
-  window.fetch = async (recurso, opciones = {}) => {
+  if (!sinLogin) window.fetch = async (recurso, opciones = {}) => {
     const url = typeof recurso === 'string' ? recurso : recurso.url;
     if (!url.startsWith('/api/') && !url.startsWith(location.origin + '/api/')) return fetchOriginal(recurso, opciones);
     if (expirada) return new Response(JSON.stringify({ codigo: 'SESION_EXPIRADA', mensaje: 'Tu sesión expiró' }), { status: 401 });
@@ -61,7 +64,7 @@
   const minutos = Number(guardada.inactividadMin) || 30;
   let ultimo = Date.now();
   for (const ev of ['mousedown', 'keydown', 'touchstart', 'wheel']) addEventListener(ev, () => { ultimo = Date.now(); }, { passive: true });
-  setInterval(() => {
+  if (!sinLogin) setInterval(() => {
     if (expirada) return;
     if (Date.now() - ultimo >= minutos * 60_000) {
       fetchOriginal('/api/v1/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + guardada.token } }).catch(() => {});
@@ -82,6 +85,17 @@
     { texto: 'Usuarios', href: null, visible: () => tiene('usuarios.gestionar'), nota: 'Disponible en C2 (CU-08)' },
   ];
 
+  // Iconos del menú (trazos SVG de 24×24). Los usa también panel.html
+  const ICONOS = {
+    Panel: '<path d="M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6"/>',
+    Clientes: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.500 6.500 0 0 1 13 0M16 4.800a3.500 3.500 0 0 1 0 6.400M18 14.500a6.500 6.500 0 0 1 3.500 5.500"/>',
+    'Membresías': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    Venta: '<rect x="2.500" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.800"/><path d="M6 12h.01M18 12h.01"/>',
+    Reportes: '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
+    Usuarios: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  };
+  const icono = (nombre) => `<svg class="icono" viewBox="0 0 24 24" aria-hidden="true">${ICONOS[nombre] || ''}</svg>`;
+
   function esc(v) {
     return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
@@ -94,9 +108,9 @@
       return;
     }
     const items = OPCIONES.filter((o) => o.visible()).map((o) => {
-      if (!o.href) return `<span class="nav-item deshabilitado" title="${esc(o.nota)}">${esc(o.texto)}</span>`;
+      if (!o.href) return `<span class="nav-item deshabilitado" title="${esc(o.nota)}">${icono(o.texto)}${esc(o.texto)}</span>`;
       const activo = o.href.split('#')[0] === actual;
-      return `<a class="nav-item${activo ? ' activo' : ''}" href="${o.href}"${activo ? ' aria-current="page"' : ''}>${esc(o.texto)}</a>`;
+      return `<a class="nav-item${activo ? ' activo' : ''}" href="${o.href}"${activo ? ' aria-current="page"' : ''}>${icono(o.texto)}${esc(o.texto)}</a>`;
     }).join('');
     const u = guardada.usuario || {};
     const inicio = guardada.inicio ? new Date(guardada.inicio).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }) : '';
@@ -108,7 +122,7 @@
       lateral.querySelector('#usuario-rol') && (lateral.querySelector('#usuario-rol').textContent = (u.roles || []).join(', '));
       const nav = lateral.querySelector('nav');
       if (nav) nav.innerHTML = items;
-      if (!lateral.querySelector('.og-pie-sesion')) {
+      if (!sinLogin && !lateral.querySelector('.og-pie-sesion')) {
         const pie = document.createElement('div');
         pie.className = 'og-pie-sesion';
         pie.innerHTML = `<div class="og-inicio">Sesión desde las ${esc(inicio)}</div><button type="button" class="og-cerrar">Cerrar sesión</button>`;
@@ -121,7 +135,7 @@
       navSuperior.innerHTML = OPCIONES.filter((o) => o.visible() && o.href).map((o) => `<a class="boton-enlace" href="${o.href}">${esc(o.texto)}</a>`).join('')
         + (tiene('clientes.gestionar') ? '<a class="boton-enlace" href="index.html#/nuevo">Registrar cliente</a>' : '')
         + `<span class="og-quien">${esc(u.nombre || u.usuario)} · ${esc((u.roles || []).join(', '))}</span>`
-        + '<button type="button" class="og-cerrar boton-enlace">Cerrar sesión</button>';
+        + (sinLogin ? '' : '<button type="button" class="og-cerrar boton-enlace">Cerrar sesión</button>');
     }
     document.querySelectorAll('.og-cerrar').forEach((b) => b.addEventListener('click', cerrarSesion));
   }
@@ -155,7 +169,7 @@
   document.head.appendChild(estilos);
 
   // Datos para las páginas (ej. reportes.js decide si muestra el reporte completo o "Mi corte")
-  window.OG = { sesion: guardada, tiene, esc };
+  window.OG = { sesion: guardada, tiene, esc, icono };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', armarMenu);
   else armarMenu();

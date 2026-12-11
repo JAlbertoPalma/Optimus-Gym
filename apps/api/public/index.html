@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="c1.css">
   <link rel="stylesheet" href="estilos.css">
   <!-- CU-01: exige sesión, agrega el token a cada llamada y arma el menú según el rol -->
+  <script src="config.js"></script>
   <script src="sesion.js"></script>
 </head>
 <body data-permiso="clientes.gestionar">
@@ -21,8 +22,9 @@
 
     <main class="principal">
       <header class="encabezado">
-        <div><h1>Clientes</h1><p class="subtitulo">Registrar, buscar, editar, enrolar huella y dar de baja.</p></div>
-        <a class="boton-primario" href="#/nuevo">+ Registrar cliente</a>
+        <!-- app.js cambia el título y el botón según la pantalla -->
+        <div><h1 id="titulo">Clientes</h1><p id="subtitulo" class="subtitulo"></p></div>
+        <div id="accion-encabezado"></div>
       </header>
 
       <!-- Las pantallas (lista, registrar, ficha) se dibujan aquí desde app.js según la ruta de hash -->
@@ -30,6 +32,7 @@
     </main>
   </div>
 
+  <script src="huella.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

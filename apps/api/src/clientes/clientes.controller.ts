@@ -5,7 +5,7 @@ import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nes
 import { Permisos, Sesion, SesionActual } from '../auth/sesion';
 import { ClientesService } from './clientes.service';
 import { ActualizarClienteDto, DarDeBajaDto } from './gestionar-cliente.dto';
-import { HuellaDto, RegistrarClienteDto } from './registrar-cliente.dto';
+import { HuellaDto, IdentificarHuellaDto, RegistrarClienteDto } from './registrar-cliente.dto';
 
 // CU-01: todas las rutas exigen sesión y el permiso clientes.gestionar (Administrador y Recepcionista).
 // @SesionActual() da el empleado que hace la operación, para la bitácora de auditoría.
@@ -20,6 +20,13 @@ export class ClientesController {
   @HttpCode(201)
   registrar(@Body() dto: RegistrarClienteDto, @SesionActual() s: Sesion) {
     return this.svc.registrarCliente(dto, s.idEmpleado);
+  }
+
+  // POST /api/v1/clientes/identificar → ¿de qué cliente es esta huella? (CU-04, buscar por huella). No guarda nada.
+  @Post('identificar')
+  @HttpCode(200)
+  identificar(@Body() dto: IdentificarHuellaDto) {
+    return this.svc.identificarPorHuella(dto);
   }
 
   // GET /api/v1/clientes?q=texto&estatus=ACTIVO → lista y búsqueda (SF-01).

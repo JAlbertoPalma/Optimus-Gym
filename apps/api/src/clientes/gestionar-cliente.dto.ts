@@ -8,6 +8,7 @@
 // cuando no hay huella, etc.) se revisan en clientes.service.ts, no aquí.
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEmail, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { correoOpcional } from './registrar-cliente.dto';
 
 // Igual que en registrar-cliente.dto.ts: "(644) 123-4567" → "6441234567".
 const soloDigitos = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.replace(/[\s().-]/g, '') : value);
@@ -29,7 +30,7 @@ export class ActualizarClienteDto {
   @IsOptional() @IsIn(['F', 'M', 'O'], { message: 'El sexo debe ser F, M u O' }) sexo?: 'F' | 'M' | 'O';
   @IsOptional() @Transform(soloDigitos)
   @Matches(/^\d{10}$/, { message: 'El teléfono debe tener 10 dígitos' }) telefono?: string;
-  @IsOptional() @IsEmail({}, { message: 'Correo con formato inválido' }) correo?: string;
+  @IsOptional() @Transform(correoOpcional) @IsEmail({}, { message: 'Correo con formato inválido' }) correo?: string | null; // vacío = quitarlo
   @IsOptional() @IsString() @MaxLength(250) direccion?: string;
   @IsOptional() @IsString() @MaxLength(250) observacionesAcceso?: string;
   @IsOptional() @ValidateNested() @Type(() => ContactoEmergenciaParcialDto) contactoEmergencia?: ContactoEmergenciaParcialDto;

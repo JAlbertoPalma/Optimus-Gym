@@ -11,7 +11,7 @@ import { CifradoService } from '../comun/cifrado.service';
 import { ErrorNegocio } from '../comun/errores';
 import { CALIDAD_MINIMA, ComparadorHuellasService } from '../huellas/comparador-huellas.service';
 import { ActualizarClienteDto, DarDeBajaDto } from './gestionar-cliente.dto';
-import { DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO, HuellaDto, NOMBRES_DEDOS, RegistrarClienteDto } from './registrar-cliente.dto';
+import { DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO, HuellaDto, IdentificarHuellaDto, NOMBRES_DEDOS, RegistrarClienteDto } from './registrar-cliente.dto';
 
 // O-04: letras con acento y su equivalente sin acento (misma posición en ambas cadenas).
 // Se usan en SQL (translate) y en TypeScript (normalizarTexto) para que los dos lados coincidan.
@@ -85,7 +85,7 @@ export class ClientesService {
               EXISTS(SELECT 1 FROM cliente c WHERE c.id_persona = p.id_persona) AS es_cliente,
               EXISTS(SELECT 1 FROM empleado e WHERE e.id_persona = p.id_persona) AS es_empleado
          FROM persona p WHERE lower(p.correo) = lower($1) OR p.telefono = $2`,
-      [dto.correo, dto.telefono]);
+      [dto.correo ?? null, dto.telefono]);
     if (dup.length) {
       const d = dup[0];
       throw new ErrorNegocio('DUPLICADO',
@@ -129,7 +129,7 @@ export class ClientesService {
           `INSERT INTO persona (nombres, apellido_paterno, apellido_materno, fecha_nacimiento, sexo, telefono, correo)
            VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id_persona, codigo`,
           [dto.nombres.trim(), dto.apellidoPaterno.trim(), dto.apellidoMaterno?.trim() || null,
-           dto.fechaNacimiento, dto.sexo, dto.telefono, dto.correo.trim()]);
+           dto.fechaNacimiento, dto.sexo, dto.telefono, dto.correo ?? null]);
         
         // 2) Cliente: marca a esa persona como cliente del gimnasio
         await m.query('INSERT INTO cliente (id_persona, observaciones_acceso) VALUES ($1,$2)', [p.id_persona, dto.observacionesAcceso?.trim() || null]);
@@ -188,6 +188,30 @@ export class ClientesService {
          FROM cliente c JOIN persona p USING (id_persona)
         ${filtros.length ? 'WHERE ' + filtros.join(' AND ') : ''}
         ORDER BY p.apellido_paterno, p.nombres LIMIT 200`, params);
+  }
+
+  /**
+   * Búsqueda 1:N por huella (CU-04, "Buscar por huella"): devuelve el cliente cuya huella activa se parece más a la
+   * capturada, si supera el umbral. No guarda nada. Incluye clientes inactivos: la venta muestra por qué no se les cobra.
+   */
+  async identificarPorHuella(dto: IdentificarHuellaDto) {
+    const plantilla = Buffer.from(dto.plantillaBase64, 'base64');
+    if (!plantilla.length) throw new ErrorNegocio('DATOS_INVALIDOS', 'Plantilla de huella vacía', 422);
+    const invalida = this.comparador.validar(plantilla);
+    if (invalida) throw new ErrorNegocio('DATOS_INVALIDOS', invalida, 422);
+
+    const guardadas = await this.ds.query(
+      `SELECT pb.plantilla_cifrada, pb.vector_inicializacion, p.codigo, trim(p.nombres || ' ' || p.apellido_paterno) AS nombre
+         FROM plantilla_biometrica pb JOIN cliente c USING (id_persona) JOIN persona p USING (id_persona)
+        WHERE pb.activa = true AND pb.formato_plantilla = $1`, [this.comparador.formato(plantilla)]);
+    let mejor: { codigo: string; nombre: string; sim: number } | null = null;
+    for (const g of guardadas) {
+      const sim = this.comparador.similitud(plantilla, this.cifrado.descifrar(g.plantilla_cifrada, g.vector_inicializacion));
+      if (sim >= this.comparador.umbral(plantilla) && sim > (mejor?.sim ?? 0)) mejor = { codigo: g.codigo, nombre: g.nombre, sim };
+      await new Promise((r) => setImmediate(r)); // comparar es pesado: deja atender otras peticiones entre huella y huella
+    }
+    if (!mejor) throw new ErrorNegocio('HUELLA_NO_ENCONTRADA', 'Ningún cliente tiene registrada esa huella', 404);
+    return { codigo: mejor.codigo, nombre: mejor.nombre, similitud: Math.round(mejor.sim) };
   }
 
   /** FA-06: valida la fecha de nacimiento. La usan el alta (registrarCliente) y la edición (actualizarCliente). */

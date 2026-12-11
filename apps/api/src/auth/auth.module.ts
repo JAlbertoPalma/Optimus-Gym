@@ -6,12 +6,13 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { ConfigWebController } from './config-web.controller';
 import { SesionGuard } from './sesion.guard';
 
 @Module({
   // JWT_SECRETO se valida al arrancar (main.ts). Algoritmo HS256 (el de omisión).
   imports: [JwtModule.registerAsync({ useFactory: () => ({ secret: process.env.JWT_SECRETO }) })],
-  controllers: [AuthController],
+  controllers: [AuthController, ConfigWebController],
   providers: [AuthService, { provide: APP_GUARD, useClass: SesionGuard }],
 })
 export class AuthModule {}

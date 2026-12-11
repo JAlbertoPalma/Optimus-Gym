@@ -25,52 +25,20 @@ async function api(metodo, ruta, cuerpo) {
 }
 
 // ----- Huellas: captura con el lector -----
-// El lector es solo un PUENTE: el servicio local (herramientas/lector-laptop) captura la imagen de cada toque
-// y la entrega; esta pantalla junta 3 toques por dedo y los manda a la API, que compara, cifra y guarda en la BD.
-// SOLO PARA DEMOSTRACIÓN usa el sensor de la laptop; la versión final usará un lector real con su SDK.
+// La comunicación con el lector está en huella.js (se carga antes que este archivo).
 // Dedos con la numeración estándar ANSI/NIST (la misma de la API): 1–5 mano derecha, 6–10 mano izquierda.
 const NOMBRES_DEDOS = {
   1: 'Pulgar derecho', 2: 'Índice derecho', 3: 'Medio derecho', 4: 'Anular derecho', 5: 'Meñique derecho',
   6: 'Pulgar izquierdo', 7: 'Índice izquierdo', 8: 'Medio izquierdo', 9: 'Anular izquierdo', 10: 'Meñique izquierdo',
 };
 const DEDOS_OBLIGATORIOS = [2, 7];
-const LECTOR = 'http://localhost:3101';
 const TOQUES = 3;
 // Solo desarrollo, para equipos sin sensor: index.html?huellaSimulada genera plantillas aleatorias sin lector.
 const HUELLA_SIMULADA = new URLSearchParams(location.search).has('huellaSimulada');
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function lectorListo() {
-  try { return (await fetch(LECTOR + '/estado')).ok; } catch { return false; }
-}
-// Si el lector no está corriendo, la API lo inicia (Windows pide permiso de administrador) y se espera hasta 60 s.
-async function asegurarLector(avisar) {
-  if (await lectorListo()) return;
-  avisar('Iniciando el lector de huella… acepta el permiso de Windows si aparece.');
-  const r = await api('POST', '/api/v1/lector/iniciar');
-  if (!r.ok) throw new Error(r.json.mensaje || 'No se pudo iniciar el lector de huella');
-  for (let i = 0; i < 60; i++) { await esperar(1000); if (await lectorListo()) return; }
-  throw new Error('El lector de huella no respondió. Si apareció el permiso de Windows, acéptalo y vuelve a intentar.');
-}
-
-function bytesDeBase64(b64) { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); }
-function base64DeBytes(bytes) {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s);
-}
-function dibujarToque(canvas, t) {
-  const bytes = bytesDeBase64(t.imagenBase64);
-  canvas.width = t.ancho; canvas.height = t.alto;
-  const ctx = canvas.getContext('2d'), img = ctx.createImageData(t.ancho, t.alto);
-  bytes.forEach((v, i) => { img.data.set([v, v, v, 255], i * 4); });
-  ctx.putImageData(img, 0, 0);
-}
 
 /**
  * Captura un dedo con 3 toques. avisar(texto) muestra el avance y dibujar(toque) la última imagen.
- * Devuelve { dedo, plantillaBase64, calidad } listo para la API. La plantilla "LAPTOP-IMG-1" es:
- * "OGL1" · toques · ancho · alto · 0 · imágenes de cada toque.
+ * Devuelve { dedo, plantillaBase64, calidad } listo para la API.
  */
 async function capturarDedo(dedo, avisar, dibujar) {
   if (HUELLA_SIMULADA) {
@@ -82,26 +50,15 @@ async function capturarDedo(dedo, avisar, dibujar) {
   try {
     for (let i = 1; i <= TOQUES; i++) {
       avisar(`${NOMBRES_DEDOS[dedo]}: apoya el dedo en el sensor de la laptop (toque ${i} de ${TOQUES})…`);
-      const q = new URLSearchParams({
-        titulo: NOMBRES_DEDOS[dedo],
-        detalle: i === 1 ? `Apoya el dedo en el sensor · toque 1 de ${TOQUES}` : `Levántalo y vuelve a apoyarlo, un poco movido · toque ${i} de ${TOQUES}`,
-      });
-      let r;
-      try { r = await fetch(`${LECTOR}/capturar?${q}`, { method: 'POST' }); }
-      catch { throw new Error('Se perdió la conexión con el lector de huella. Vuelve a intentar.'); }
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.mensaje || 'El lector de huella no respondió (' + r.status + ')');
-      toques.push(j);
-      dibujar?.(j);
+      const t = await capturarToque(NOMBRES_DEDOS[dedo],
+        i === 1 ? `Apoya el dedo en el sensor · toque 1 de ${TOQUES}` : `Levántalo y vuelve a apoyarlo, un poco movido · toque ${i} de ${TOQUES}`);
+      toques.push(t);
+      dibujar?.(t);
     }
   } finally {
-    fetch(LECTOR + '/terminar', { method: 'POST' }).catch(() => {}); // oculta el aviso y regresa el foco aquí
+    terminarCaptura();
   }
-  const { ancho, alto } = toques[0];
-  const plantilla = new Uint8Array(8 + TOQUES * ancho * alto);
-  plantilla.set([79, 71, 76, 49, TOQUES, ancho, alto, 0]); // "OGL1"
-  toques.forEach((t, i) => plantilla.set(bytesDeBase64(t.imagenBase64), 8 + i * ancho * alto));
-  return { dedo, plantillaBase64: base64DeBytes(plantilla), calidad: Math.min(...toques.map((t) => t.calidad)) };
+  return { dedo, plantillaBase64: plantillaDeToques(toques), calidad: Math.min(...toques.map((t) => t.calidad)) };
 }
 
 // ----- Mensajes y errores por campo (comunes a todas las pantallas/modales) -----
@@ -127,6 +84,27 @@ function mostrarRespuesta(scope, ok, json) {
     m.textContent = '✘ ' + (json.mensaje || 'Ocurrió un error') + (sinCampo.length ? ' (' + sinCampo.join('; ') + ')' : '');
   }
 }
+// ----- Formularios: * = obligatorio, (opcional) = se puede dejar vacío -----
+const REQ = '<span class="req" aria-hidden="true">*</span>';
+const OPC = '<span class="opc">(opcional)</span>';
+/** Revisa los campos con el atributo required. Si falta alguno lo marca, lo enfoca y devuelve false. */
+function completos(form, scope = form) {
+  const vacios = [...form.querySelectorAll('[required]')].filter((c) => !c.value.trim());
+  if (!vacios.length) return true;
+  mostrarRespuesta(scope, false, { mensaje: 'Faltan datos obligatorios (los marcados con *).',
+    campos: Object.fromEntries(vacios.map((c) => [c.dataset.campo || c.name, 'Obligatorio'])) });
+  vacios[0].focus();
+  return false;
+}
+// Título y botón de la parte superior de cada pantalla
+function encabezado(titulo, subtitulo, accionHtml) {
+  document.querySelector('#titulo').textContent = titulo;
+  document.querySelector('#subtitulo').innerHTML = subtitulo;
+  document.querySelector('#accion-encabezado').innerHTML = accionHtml;
+}
+const VOLVER = '<a class="boton-claro" href="#/">← Volver a clientes</a>';
+const iniciales = (nombre) => nombre.split(/\s+/).slice(0, 2).map((p) => p[0] || '').join('').toUpperCase();
+
 let recienRegistrado = null; // código del cliente que se acaba de registrar (para mostrarlo en grande)
 let mensajePendiente = null; // mensaje de éxito a mostrar al recargar la ficha
 
@@ -149,9 +127,9 @@ function abrirModal(titulo, contenidoHtml) {
 
 // =============================== PANTALLA: LISTA (SF-01) ===============================
 function pantallaLista() {
+  encabezado('Clientes', 'Busca a un cliente y haz clic en él para ver su ficha.', '<a class="boton-primario" href="#/nuevo">+ Registrar cliente</a>');
   app.innerHTML = `
     <section>
-      <h2>Lista de clientes</h2>
       <div class="barra-filtros">
         <div><label>Buscar</label><input id="q" placeholder="Nombre, código, teléfono o correo…" autocomplete="off"></div>
         <div>
@@ -187,7 +165,7 @@ function pantallaLista() {
       const clase = c.estatus === 'ACTIVO' ? 'activo' : 'inactivo';
       return `<tr>
         <td>${esc(c.codigo)}</td>
-        <td>${esc(nombre)}</td>
+        <td><span class="avatar" aria-hidden="true">${esc(iniciales(nombre))}</span>${esc(nombre)}</td>
         <td>${esc(c.telefono)}</td>
         <td>${c.huellaEnrolada ? '✔' : '—'}</td>
         <td><span class="etiqueta-estatus ${clase}">${esc(c.estatus)}</span></td>
@@ -203,48 +181,53 @@ function pantallaLista() {
 
 // =============================== PANTALLA: REGISTRAR (FB-01) ===============================
 function pantallaNuevo() {
+  encabezado('Registrar cliente', `Los campos con ${REQ} son obligatorios.`, VOLVER);
   app.innerHTML = `
-    <section>
-      <h2>Registrar cliente</h2>
-      <form id="form-nuevo" novalidate>
-        <div class="fila-dos-campos">
-          <div><label>Nombres</label><input name="nombres" data-error-for><div class="error-campo" data-error="nombres"></div></div>
-          <div><label>Apellido paterno</label><input name="apellidoPaterno"><div class="error-campo" data-error="apellidoPaterno"></div></div>
+    <form id="form-nuevo" class="alta" novalidate>
+      <div class="alta-columnas">
+        <div>
+          <section>
+            <h2 class="titulo-paso"><span class="paso">1</span>Datos personales</h2>
+            <div class="campos">
+              <div class="c2"><label for="n-nombres">Nombres ${REQ}</label><input id="n-nombres" name="nombres" maxlength="80" autocomplete="off" required><div class="error-campo" data-error="nombres"></div></div>
+              <div class="c2"><label for="n-paterno">Apellido paterno ${REQ}</label><input id="n-paterno" name="apellidoPaterno" maxlength="60" autocomplete="off" required><div class="error-campo" data-error="apellidoPaterno"></div></div>
+              <div class="c2"><label for="n-materno">Apellido materno ${OPC}</label><input id="n-materno" name="apellidoMaterno" maxlength="60" autocomplete="off"><div class="error-campo" data-error="apellidoMaterno"></div></div>
+              <div class="c2"><label for="n-fecha">Fecha de nacimiento ${REQ}</label><input id="n-fecha" type="date" name="fechaNacimiento" required><div class="error-campo" data-error="fechaNacimiento"></div></div>
+              <div class="c2"><label for="n-sexo">Sexo ${REQ}</label><select id="n-sexo" name="sexo" required><option value="">Selecciona…</option><option value="F">Femenino</option><option value="M">Masculino</option><option value="O">Otro</option></select><div class="error-campo" data-error="sexo"></div></div>
+              <div class="c2"><label for="n-telefono">Teléfono ${REQ}</label><input id="n-telefono" name="telefono" inputmode="tel" placeholder="10 dígitos" autocomplete="off" required><div class="error-campo" data-error="telefono"></div></div>
+              <div class="c4"><label for="n-correo">Correo ${OPC}</label><input id="n-correo" name="correo" type="email" maxlength="120" placeholder="nombre@ejemplo.com" autocomplete="off"><div class="error-campo" data-error="correo"></div></div>
+            </div>
+          </section>
+          <section>
+            <h2 class="titulo-paso"><span class="paso">2</span>Contacto de emergencia</h2>
+            <div class="campos">
+              <div class="c2"><label for="n-cenombre">Nombre ${REQ}</label><input id="n-cenombre" name="ceNombre" data-campo="contactoEmergencia.nombre" maxlength="120" autocomplete="off" required><div class="error-campo" data-error="contactoEmergencia.nombre"></div></div>
+              <div class="c2"><label for="n-cetel">Teléfono ${REQ}</label><input id="n-cetel" name="ceTelefono" data-campo="contactoEmergencia.telefono" inputmode="tel" placeholder="10 dígitos" autocomplete="off" required><div class="error-campo" data-error="contactoEmergencia.telefono"></div></div>
+              <div class="c2"><label for="n-ceparen">Parentesco ${OPC}</label><input id="n-ceparen" name="ceParentesco" maxlength="40" placeholder="Madre, hermano…" autocomplete="off"></div>
+            </div>
+          </section>
         </div>
-        <div class="fila-dos-campos">
-          <div><label>Apellido materno</label><input name="apellidoMaterno"><div class="error-campo" data-error="apellidoMaterno"></div></div>
-          <div><label>Fecha de nacimiento</label><input type="date" name="fechaNacimiento"><div class="error-campo" data-error="fechaNacimiento"></div></div>
-        </div>
-        <div class="fila-dos-campos">
-          <div><label>Sexo</label><select name="sexo"><option value="F">F</option><option value="M">M</option><option value="O">Otro</option></select></div>
-          <div><label>Teléfono (10 dígitos)</label><input name="telefono"><div class="error-campo" data-error="telefono"></div></div>
-        </div>
-        <label>Correo</label><input name="correo"><div class="error-campo" data-error="correo"></div>
-        <h3>Contacto de emergencia</h3>
-        <div class="fila-dos-campos">
-          <div><label>Nombre</label><input name="ceNombre"><div class="error-campo" data-error="contactoEmergencia.nombre"></div></div>
-          <div><label>Teléfono</label><input name="ceTelefono"><div class="error-campo" data-error="contactoEmergencia.telefono"></div></div>
-        </div>
-        <label>Parentesco (opcional)</label><input name="ceParentesco">
-        <h3>Huellas</h3>
-        <p class="nota-huellas">Los dos índices son obligatorios; puedes agregar otros dedos. Si el cliente no puede registrar huella, usa <strong>Registrar sin huella</strong> y escribe el motivo en Observaciones de acceso.</p>
-        <div id="lista-dedos" class="lista-dedos"></div>
-        <div class="agregar-dedo">
-          <select id="dedo-extra" aria-label="Otro dedo"></select>
-          <button type="button" class="secundario" id="btn-agregar-dedo">+ Agregar dedo</button>
-        </div>
-        <div id="estado-lector" class="estado-lector" role="status" hidden></div>
-        <div class="error-campo" data-error="huellas"></div>
-        <label>Observaciones de acceso (obligatorio para registrar sin huella)</label>
-        <textarea name="observacionesAcceso"></textarea>
-        <div class="error-campo" data-error="observacionesAcceso"></div>
-        <div class="acciones">
-          <button type="submit" id="btn-registrar">Registrar</button>
-          <button type="button" class="secundario" id="btn-sin-huella">Registrar sin huella</button>
-          <a class="boton-enlace" href="#/">Cancelar</a>
-        </div>
-        <div class="mensaje"></div>
-      </form>`;
+        <section>
+          <h2 class="titulo-paso"><span class="paso">3</span>Huellas</h2>
+          <div id="lista-dedos" class="lista-dedos"></div>
+          <div class="agregar-dedo">
+            <select id="dedo-extra" aria-label="Otro dedo"></select>
+            <button type="button" class="secundario" id="btn-agregar-dedo">+ Agregar dedo</button>
+          </div>
+          <div id="estado-lector" class="estado-lector" role="status" hidden></div>
+          <div class="error-campo" data-error="huellas"></div>
+          <label for="n-obs">Observaciones de acceso ${OPC}</label>
+          <textarea id="n-obs" name="observacionesAcceso" maxlength="250" placeholder="Si se registra sin huella, escribe aquí el motivo"></textarea>
+          <div class="error-campo" data-error="observacionesAcceso"></div>
+        </section>
+      </div>
+      <div class="barra-guardar">
+        <div class="mensaje" role="alert"></div>
+        <a class="boton-enlace" href="#/">Cancelar</a>
+        <button type="button" class="secundario" id="btn-sin-huella">Registrar sin huella</button>
+        <button type="submit" id="btn-registrar">Registrar cliente</button>
+      </div>
+    </form>`;
 
   const form = app.querySelector('#form-nuevo');
   const estado = form.querySelector('#estado-lector');
@@ -260,10 +243,10 @@ function pantallaNuevo() {
       return `<div class="fila-dedo${c ? ' capturada' : ''}" data-dedo="${d}">
           <canvas aria-hidden="true"></canvas>
           <div class="info-dedo">
-            <strong>${esc(NOMBRES_DEDOS[d])}</strong> ${obligatorio ? '<span class="obligatorio">Obligatorio</span>' : '<span class="opcional">Opcional</span>'}
-            <div class="estado-dedo">${c ? `✔ Capturada · calidad ${esc(c.calidad)}` : 'Pendiente'}</div>
+            <strong>${esc(NOMBRES_DEDOS[d])}</strong> ${obligatorio ? REQ : OPC}
+            <div class="estado-dedo">${c ? `✔ Lista · calidad ${esc(c.calidad)}` : 'Pendiente'}</div>
           </div>
-          <button type="button" class="${c ? 'secundario' : ''}" data-capturar ${capturando ? 'disabled' : ''}>${c ? 'Volver a capturar' : 'Capturar'}</button>
+          <button type="button" class="${c ? 'secundario' : ''}" data-capturar ${capturando ? 'disabled' : ''}>${c ? 'Repetir' : 'Capturar'}</button>
           ${obligatorio ? '' : `<button type="button" class="secundario" data-quitar ${capturando ? 'disabled' : ''}>Quitar</button>`}
         </div>`;
     }).join('');
@@ -302,7 +285,7 @@ function pantallaNuevo() {
     const v = (n) => form.querySelector(`[name="${n}"]`).value.trim();
     return {
       nombres: v('nombres'), apellidoPaterno: v('apellidoPaterno'), apellidoMaterno: v('apellidoMaterno') || undefined,
-      fechaNacimiento: v('fechaNacimiento'), sexo: v('sexo'), telefono: v('telefono'), correo: v('correo'),
+      fechaNacimiento: v('fechaNacimiento'), sexo: v('sexo'), telefono: v('telefono'), correo: v('correo') || undefined,
       contactoEmergencia: { nombre: v('ceNombre'), telefono: v('ceTelefono'), parentesco: v('ceParentesco') || undefined },
       observacionesAcceso: v('observacionesAcceso') || undefined,
     };
@@ -319,6 +302,7 @@ function pantallaNuevo() {
   // Registrar: con los dos índices (y los dedos opcionales que se hayan capturado)
   form.addEventListener('submit', (e) => {
     e.preventDefault();
+    if (!completos(form)) return;
     const faltan = DEDOS_OBLIGATORIOS.filter((d) => !capturadas.has(d));
     if (faltan.length) {
       mostrarRespuesta(form, false, { mensaje: `Falta capturar: ${faltan.map((d) => NOMBRES_DEDOS[d]).join(' y ')}. Si el cliente no puede registrar huella, usa "Registrar sin huella".`,
@@ -330,6 +314,7 @@ function pantallaNuevo() {
 
   // Registrar sin huella (FA-08): el motivo es obligatorio
   form.querySelector('#btn-sin-huella').addEventListener('click', () => {
+    if (!completos(form)) return;
     const cuerpo = datos();
     if (!cuerpo.observacionesAcceso) {
       mostrarRespuesta(form, false, { mensaje: 'Para registrar sin huella escribe el motivo en Observaciones de acceso.',
@@ -342,6 +327,7 @@ function pantallaNuevo() {
 
 // =============================== PANTALLA: FICHA ===============================
 async function pantallaFicha(codigo) {
+  encabezado('Ficha del cliente', '', VOLVER);
   app.innerHTML = '<section><p class="vacio">Cargando…</p></section>';
   const { ok, estado, json } = await api('GET', API + '/' + encodeURIComponent(codigo));
   if (!ok) {
@@ -399,7 +385,6 @@ async function pantallaFicha(codigo) {
         ${activo ? '<button id="btn-editar" class="secundario" type="button">Editar datos</button>' : ''}
         ${activo ? '<button id="btn-huella" class="secundario" type="button">Enrolar / reenrolar huella</button>' : ''}
         ${activo ? '<button id="btn-baja" class="peligro" type="button">Dar de baja</button>' : '<button id="btn-reactivar" type="button">Reactivar</button>'}
-        <a class="boton-enlace" href="#/">Volver a la lista</a>
       </div>
       <div class="mensaje"></div>
     </section>`;
@@ -422,31 +407,32 @@ function modalEditar(f) {
   const modal = abrirModal('Editar datos · ' + f.codigo, `
     <form id="form-editar" novalidate>
       <div class="fila-dos-campos">
-        <div><label>Nombres</label><input name="nombres" value="${esc(f.nombres)}"><div class="error-campo" data-error="nombres"></div></div>
-        <div><label>Apellido paterno</label><input name="apellidoPaterno" value="${esc(f.apellidoPaterno)}"><div class="error-campo" data-error="apellidoPaterno"></div></div>
+        <div><label>Nombres ${REQ}</label><input name="nombres" required value="${esc(f.nombres)}"><div class="error-campo" data-error="nombres"></div></div>
+        <div><label>Apellido paterno ${REQ}</label><input name="apellidoPaterno" required value="${esc(f.apellidoPaterno)}"><div class="error-campo" data-error="apellidoPaterno"></div></div>
       </div>
       <div class="fila-dos-campos">
-        <div><label>Apellido materno</label><input name="apellidoMaterno" value="${esc(f.apellidoMaterno)}"><div class="error-campo" data-error="apellidoMaterno"></div></div>
-        <div><label>Fecha de nacimiento</label><input type="date" name="fechaNacimiento" value="${esc(String(f.fechaNacimiento || '').slice(0, 10))}"><div class="error-campo" data-error="fechaNacimiento"></div></div>
+        <div><label>Apellido materno ${OPC}</label><input name="apellidoMaterno" value="${esc(f.apellidoMaterno)}"><div class="error-campo" data-error="apellidoMaterno"></div></div>
+        <div><label>Fecha de nacimiento ${REQ}</label><input type="date" name="fechaNacimiento" required value="${esc(String(f.fechaNacimiento || '').slice(0, 10))}"><div class="error-campo" data-error="fechaNacimiento"></div></div>
       </div>
       <div class="fila-dos-campos">
-        <div><label>Teléfono</label><input name="telefono" value="${esc(f.telefono)}"><div class="error-campo" data-error="telefono"></div></div>
-        <div><label>Correo</label><input name="correo" value="${esc(f.correo)}"><div class="error-campo" data-error="correo"></div></div>
+        <div><label>Teléfono ${REQ}</label><input name="telefono" required value="${esc(f.telefono)}"><div class="error-campo" data-error="telefono"></div></div>
+        <div><label>Correo ${OPC}</label><input name="correo" value="${esc(f.correo)}"><div class="error-campo" data-error="correo"></div></div>
       </div>
-      <label>Dirección</label><input name="direccion" value="${esc(f.direccion)}"><div class="error-campo" data-error="direccion"></div>
-      <label>Observaciones de acceso</label><textarea name="observacionesAcceso">${esc(f.observacionesAcceso)}</textarea><div class="error-campo" data-error="observacionesAcceso"></div>
+      <label>Dirección ${OPC}</label><input name="direccion" value="${esc(f.direccion)}"><div class="error-campo" data-error="direccion"></div>
+      <label>Observaciones de acceso ${OPC}</label><textarea name="observacionesAcceso">${esc(f.observacionesAcceso)}</textarea><div class="error-campo" data-error="observacionesAcceso"></div>
       <h3>Contacto de emergencia</h3>
       <div class="fila-dos-campos">
-        <div><label>Nombre</label><input name="ceNombre" value="${esc(ce.nombre)}"><div class="error-campo" data-error="contactoEmergencia.nombre"></div></div>
-        <div><label>Teléfono</label><input name="ceTelefono" value="${esc(ce.telefono)}"><div class="error-campo" data-error="contactoEmergencia.telefono"></div></div>
+        <div><label>Nombre ${REQ}</label><input name="ceNombre" data-campo="contactoEmergencia.nombre" required value="${esc(ce.nombre)}"><div class="error-campo" data-error="contactoEmergencia.nombre"></div></div>
+        <div><label>Teléfono ${REQ}</label><input name="ceTelefono" data-campo="contactoEmergencia.telefono" required value="${esc(ce.telefono)}"><div class="error-campo" data-error="contactoEmergencia.telefono"></div></div>
       </div>
-      <label>Parentesco</label><input name="ceParentesco" value="${esc(ce.parentesco)}">
+      <label>Parentesco ${OPC}</label><input name="ceParentesco" value="${esc(ce.parentesco)}">
       <div class="acciones"><button type="submit">Guardar cambios</button><button type="button" class="secundario" data-cerrar>Cancelar</button></div>
     </form>`);
   modal.querySelector('[data-cerrar]').addEventListener('click', cerrarModal);
   modal.querySelector('#form-editar').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = e.currentTarget;
+    if (!completos(form, modal)) return;
     const boton = form.querySelector('button[type="submit"]');
     const v = (n) => form.querySelector(`[name="${n}"]`).value;
     const cuerpo = {
@@ -498,7 +484,7 @@ function modalHuella(codigo) {
 function modalBaja(codigo) {
   const modal = abrirModal('Dar de baja · ' + codigo, `
     <form id="form-baja" novalidate>
-      <label>Motivo de baja (obligatorio)</label>
+      <label>Motivo de baja ${REQ}</label>
       <textarea name="motivo"></textarea><div class="error-campo" data-error="motivo"></div>
       <div class="acciones"><button type="submit" class="peligro">Confirmar baja</button><button type="button" class="secundario" data-cerrar>Cancelar</button></div>
     </form>`);

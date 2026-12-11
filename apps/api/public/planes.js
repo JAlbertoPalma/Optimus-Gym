@@ -40,7 +40,7 @@ let datos = { indicadores: {}, planes: [] };
 async function cargar() {
   const q = $('#q').value.trim();
   const r = await api('GET', `/planes?estado=${$('#estado').value}${q ? '&q=' + encodeURIComponent(q) : ''}`);
-  if (!r.ok) { $('#filas').innerHTML = `<tr><td colspan="7" class="vacio">${esc(r.json.mensaje || 'No se pudo cargar el catálogo')}</td></tr>`; return; }
+  if (!r.ok) { $('#filas').innerHTML = `<p class="vacio">${esc(r.json.mensaje || 'No se pudo cargar el catálogo')}</p>`; return; }
   datos = r.json;
   const i = datos.indicadores;
   $('#i-activos').textContent = i.activos;
@@ -49,19 +49,17 @@ async function cargar() {
   $('#i-top').textContent = i.masVendidoMes?.nombre || 'Sin ventas';
   $('#i-top-detalle').textContent = i.masVendidoMes ? `${i.masVendidoMes.ventas} ${i.masVendidoMes.ventas === 1 ? 'venta' : 'ventas'} este mes` : '';
   $('#filas').innerHTML = datos.planes.length ? datos.planes.map((p) => `
-    <tr>
-      <td><strong>${esc(p.nombre)}</strong>${p.detalles ? `<div class="nota">${esc(p.detalles)}</div>` : ''}</td>
-      <td class="num">${p.duracionDias} ${p.duracionDias === 1 ? 'día' : 'días'}</td>
-      <td class="num">${dinero(p.precio)}</td>
-      <td>${esc(textoDias(p.diasSemana, p.diasMes))}</td>
-      <td class="num">${p.vigentes}</td>
-      <td><span class="insignia ${p.activa ? 'activo' : 'inactivo'}">${p.activa ? 'Activo' : 'Inactivo'}</span></td>
-      <td class="acciones">
-        <button type="button" class="boton-enlace" data-editar="${p.idTipo}">Editar</button>
-        ${p.activa ? `<button type="button" class="boton-enlace" data-desactivar="${p.idTipo}">Desactivar</button>`
-                   : `<button type="button" class="boton-enlace" data-activar="${p.idTipo}">Activar</button>`}
-      </td>
-    </tr>`).join('') : '<tr><td colspan="7" class="vacio">No hay planes que coincidan.</td></tr>';
+    <article class="tarjeta-plan${p.activa ? '' : ' inactiva'}">
+      <div class="titulo"><span class="nombre">${esc(p.nombre)}</span><span class="insignia ${p.activa ? 'activo' : 'inactivo'}">${p.activa ? 'Activo' : 'Inactivo'}</span></div>
+      <div class="precio">${dinero(p.precio)} <small>/ ${p.duracionDias} ${p.duracionDias === 1 ? 'día' : 'días'}</small></div>
+      <div class="detalles nota">${esc(p.detalles || '')}</div>
+      <dl><dt>Se vende</dt><dd>${esc(textoDias(p.diasSemana, p.diasMes))}</dd><dt>Vigentes</dt><dd>${p.vigentes} ${p.vigentes === 1 ? 'cliente' : 'clientes'}</dd></dl>
+      <div class="pie">
+        <button type="button" class="boton-secundario" data-editar="${p.idTipo}">Editar</button>
+        ${p.activa ? `<button type="button" class="boton-secundario" data-desactivar="${p.idTipo}">Desactivar</button>`
+                   : `<button type="button" class="boton-secundario" data-activar="${p.idTipo}">Activar</button>`}
+      </div>
+    </article>`).join('') : '<p class="vacio">No hay planes que coincidan.</p>';
 }
 let espera;
 $('#q').addEventListener('input', () => { clearTimeout(espera); espera = setTimeout(cargar, 250); });

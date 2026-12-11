@@ -32,6 +32,7 @@ const alta = (o: any = {}) => ({
 
   r = await llamar('POST', '/api/v1/clientes', alta());
   chequear('FB-01 alta con huella → 201 y código de 5 dígitos', r.estado === 201 && /^\d{5}$/.test(r.json.codigo), JSON.stringify(r.json));
+  const codigoPrincipal = r.json.codigo;
 
   r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '644' + sufijo + '9', huellas: dosIndices() }));
   chequear('FA-01 correo repetido → 409 DUPLICADO', r.estado === 409 && r.json.codigo === 'DUPLICADO', JSON.stringify(r.json));
@@ -48,6 +49,28 @@ const alta = (o: any = {}) => ({
   chequear('FA-06 teléfono inválido → 422 con campo', r.estado === 422 && !!r.json.campos?.telefono, JSON.stringify(r.json));
   r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '644' + sufijo + '4', correo: 'no-es-correo' }));
   chequear('FA-06 correo inválido → 422 con campo', r.estado === 422 && !!r.json.campos?.correo, JSON.stringify(r.json));
+  // Correo opcional: sin correo, o vacío, se registra; y dos clientes sin correo no chocan entre sí
+  r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '641' + sufijo + '1', correo: undefined, huellas: dosIndices() }));
+  chequear('Alta sin correo → 201', r.estado === 201, JSON.stringify(r.json));
+  const sinCorreo = r.json.codigo;
+  r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '641' + sufijo + '2', correo: '  ', huellas: dosIndices() }));
+  chequear('Alta con correo vacío → 201 (dos clientes sin correo)', r.estado === 201, JSON.stringify(r.json));
+  r = await llamar('GET', '/api/v1/clientes/' + sinCorreo);
+  chequear('Ficha de cliente sin correo → correo null', r.estado === 200 && r.json.correo === null, JSON.stringify(r.json));
+  r = await llamar('PATCH', '/api/v1/clientes/' + sinCorreo, { correo: `s${sufijo}@correo.com` });
+  chequear('Editar: agregar el correo después → 200', r.estado === 200, JSON.stringify(r.json));
+  r = await llamar('PATCH', '/api/v1/clientes/' + sinCorreo, { correo: '' });
+  const f2 = await llamar('GET', '/api/v1/clientes/' + sinCorreo);
+  chequear('Editar: quitar el correo → 200 y queda null', r.estado === 200 && f2.json.correo === null, JSON.stringify(r.json));
+
+  // Buscar por huella (CU-04)
+  r = await llamar('POST', '/api/v1/clientes/identificar', { plantillaBase64: huellaPrincipal });
+  chequear('Buscar por huella → encuentra a su cliente y no expone la plantilla', r.estado === 200 && r.json.codigo === codigoPrincipal && !/plantilla/i.test(JSON.stringify(r.json)), JSON.stringify(r.json));
+  r = await llamar('POST', '/api/v1/clientes/identificar', { plantillaBase64: huellaNueva() });
+  chequear('Buscar por huella desconocida → 404 HUELLA_NO_ENCONTRADA', r.estado === 404 && r.json.codigo === 'HUELLA_NO_ENCONTRADA', JSON.stringify(r.json));
+  r = await llamar('POST', '/api/v1/clientes/identificar', {});
+  chequear('Buscar sin huella → 422', r.estado === 422, JSON.stringify(r.json));
+
   r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '644' + sufijo + '6', correo: `f${sufijo}@correo.com`, fechaNacimiento: '2001-02-30' }));
   chequear('FA-06 fecha inexistente (30-feb) → 422 con campo', r.estado === 422 && !!r.json.campos?.fechaNacimiento, JSON.stringify(r.json));
   r = await llamar('POST', '/api/v1/clientes', alta({ telefono: '644' + sufijo + '7', correo: `g${sufijo}@correo.com`, huellas: [{ dedo: 2, plantillaBase64: 'A'.repeat(33000), calidad: 90 }, { dedo: 7, plantillaBase64: huellaNueva(), calidad: 90 }] }));

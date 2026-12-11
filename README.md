@@ -2,7 +2,7 @@
 
 Sistema de gestión de gimnasio con acceso biométrico. Proyecto Integrador ITSON · RUP · Construcción C1.
 
-**Avance actual: Construcción C1.** CU-01 Iniciar sesión (token JWT + sesión en BD, bloqueo por intentos, inactividad, permisos por rol verificados en la API), CU-03 Administrar membresías (catálogo de planes con días de venta) y CU-10 Generar reporte de ventas (corte por plan, método de pago y día; "Mi corte de hoy" para Recepción) + migraciones 0006 y 0007 (código de cliente de 5 dígitos) + pantallas web de acceso, panel, membresías y reportes con el logo del gimnasio + lector de huella de **prueba** con el sensor de la laptop + **296 pruebas automáticas** en verde.
+**Avance actual: Construcción C1.** CU-01 Iniciar sesión (token JWT + sesión en BD, bloqueo por intentos, inactividad, permisos por rol verificados en la API), CU-03 Administrar membresías (catálogo de planes con días de venta) y CU-10 Generar reporte de ventas (por plan y por día; "Mis ventas de hoy" para Recepción) + migraciones 0006, 0007 (código de cliente de 5 dígitos) y 0008 (correo opcional) + pantallas web de acceso, panel, membresías y reportes con el logo del gimnasio + lector de huella de **prueba** con el sensor de la laptop + **304 pruebas automáticas** en verde.
 
 **Cierre de E1 (`v0.1.0-e1`):** CU-02 Administrar Clientes completo en la API (alta, búsqueda sin distinguir acentos, ficha, edición, enrolamiento y reenrolamiento de huella, baja lógica y reactivación) + CU-04 Registrar venta de membresía (planes, cobro, vigencia por reemplazo y recibo) + migraciones 0001 a 0005 + interfaz web provisional + 117 pruebas automáticas en verde. Hallazgos H-01 a H-04 de CU-04 corregidos. Bitácora de cambios aprobados en [`CAMBIOS.md`](CAMBIOS.md).
 
@@ -19,7 +19,7 @@ createdb -U postgres optimusgym   # o créala desde DBeaver/pgAdmin con nombre: 
 npm run db:reiniciar              # crea las tablas + datos iniciales (BORRA lo que hubiera)
 npm run api:dev                   # API en http://localhost:3000
 ```
-- Interfaz web: abre http://localhost:3000 → pide iniciar sesión (cuentas de desarrollo: `admin` / `admin123` y `recepcion` / `recepcion123`)
+- Interfaz web: abre http://localhost:3000 → entra directo como administrador (**el login está apagado por ahora**). Para pedir usuario y contraseña: `LOGIN_ACTIVO=true` en `apps/api/.env` y reiniciar la API (cuentas de desarrollo: `admin` / `admin123` y `recepcion` / `recepcion123`)
 - Salud: http://localhost:3000/health
 - Si la API no arranca y dice "Configuración inválida", revisa los valores de `apps/api/.env`.
 
@@ -35,7 +35,7 @@ npm run db:semilla   # agrega datos iniciales nuevos (ej. permisos por rol y la 
 ## Pruebas
 Con la API encendida, en otra terminal. Las suites se pueden repetir sin reiniciar la base de datos.
 ```bash
-npm run api:probar           # alta (dos índices obligatorios), búsqueda (incluye O-04, sin acentos) → 21 correctas
+npm run api:probar           # alta (dos índices obligatorios), búsqueda (incluye O-04, sin acentos) → 29 correctas
 npm run api:probar:gestion   # ficha, edición, huella, baja/reactivar → 27 correctas
 npm run api:probar:venta     # CU-04 venta, pagos, duplicados, reemplazo de membresía → 41 correctas
 npm run api:probar:calculos  # CU-04 cálculos (no requiere la API encendida) → 43 correctas
@@ -46,7 +46,7 @@ npm run api:probar:calculos-reporte  # CU-10 periodos y verificación del corte 
 npm run api:probar:comparador # comparador de huellas, simulado y de la laptop (no requiere la API) → 11 correctas
 npm run api:probar:todo      # todas las anteriores en orden
 ```
-Total: **296 pruebas automáticas**. Las suites de C1 crean empleados y planes de prueba con nombre aleatorio y ajustan fechas directo en la BD (para simular inactividad o una venta de ayer). Los planes de prueba quedan desactivados al terminar.
+Total: **304 pruebas automáticas**. Las suites de C1 crean empleados y planes de prueba con nombre aleatorio y ajustan fechas directo en la BD (para simular inactividad o una venta de ayer). Los planes de prueba quedan desactivados al terminar.
 
 ## Huellas y lector de PRUEBA (sensor de la laptop)
 El lector es solo un **puente**: captura la imagen de cada toque y la entrega. La **API** compara (duplicados), cifra (AES-256-GCM) y guarda en `plantilla_biometrica`; el lector no guarda ni compara nada. Cuando llegue el lector definitivo solo se reemplaza el puente. **La versión final usará un lector de huella con su SDK**; por ahora se usa el sensor Goodix (USB 27C6:5503) de Windows, que entrega imágenes de 80×64 píxeles.
@@ -59,6 +59,8 @@ El lector es solo un **puente**: captura la imagen de cada toque y la entrega. L
 Limitaciones del sensor de la laptop: solo ve unos 4×3 mm del dedo y cada comparación tarda ~0.8 s, así que sirve para demostrar con pocas personas, no para identificar entre cientos de clientes. El umbral es `UMBRAL_HUELLA_LAPTOP` (63 por defecto). Para ver la detección de duplicados (FA-05), registra el mismo dedo en otro cliente.
 
 ## API (prefijo `/api/v1`)
+> **Login apagado por ahora:** mientras `LOGIN_ACTIVO` no sea `true` en `.env`, una petición sin token se atiende como el administrador y la API solo responde en esta computadora. Debe encenderse antes de usarse en el gimnasio. Lo siguiente aplica con el login encendido.
+
 **Desde C1 todas las rutas exigen sesión** (encabezado `Authorization: Bearer <token>`), excepto `POST /auth/login` y `GET /health`. Sin token → 401 `SIN_SESION`; sesión cerrada, vencida (8 h) o con 30 min sin actividad → 401 `SESION_EXPIRADA`; sin el permiso del rol → 403 `SIN_PERMISO`.
 
 | Método | Ruta | Qué hace | CU-01 |
@@ -81,6 +83,7 @@ Limitaciones del sensor de la laptop: solo ve unos 4×3 mm del dedo y cada compa
 | GET | `/clientes?q=&estatus=` | Buscar / listar | SF-01 |
 | GET | `/clientes/:codigo` | Ficha del cliente | — |
 | PATCH | `/clientes/:codigo` | Editar datos (solo lo enviado) | SF-02 |
+| POST | `/clientes/identificar` | Buscar por huella: devuelve a qué cliente pertenece (no guarda nada; lo usa Venta) | CU-04 |
 | POST | `/lector/iniciar` | Inicia el servicio de PRUEBA del lector de la laptop (permiso `clientes.gestionar`) | — |
 | POST | `/clientes/:codigo/huella` | Enrolar / reenrolar huella | SF-03, FA-04 |
 | POST | `/clientes/:codigo/baja` | Baja lógica (motivo obligatorio) | SF-04 |
@@ -109,7 +112,7 @@ Limitaciones del sensor de la laptop: solo ve unos 4×3 mm del dedo y cada compa
 |---|---|---|---|
 | GET | `/reportes/ventas?periodo=HOY\|SEMANA\|MES\|RANGO&desde=&hasta=&idTipo=&metodo=` | Total, ventas, promedio, canceladas, por plan, por método, por día | FB-01 (`reportes.ver`) |
 | GET | `/reportes/ventas/detalle?…&pagina=` | Listado paginado (20), incluye canceladas | SF-03 (`reportes.ver`) |
-| GET | `/reportes/mi-corte` | Ventas propias de hoy y efectivo a entregar | FA-05 (`reportes.ver_propio`) |
+| GET | `/reportes/mi-corte` | Ventas propias de hoy (pantalla "Mis ventas de hoy") | FA-05 (`reportes.ver_propio`) |
 
 Pantallas: `login.html`, `panel.html`, `index.html` (clientes), `venta.html` (o `venta.html?cliente=00001`), `planes.html`, `reportes.html`. El menú muestra solo las opciones del rol.
 
@@ -118,7 +121,7 @@ Pantallas: `login.html`, `panel.html`, `index.html` (clientes), `venta.html` (o 
 - **5 intentos fallidos seguidos** bloquean la cuenta **15 minutos** (aunque después se escriba bien la contraseña). Entrar bien reinicia el contador. Una cuenta `SUSPENDIDO` o `INACTIVO` no entra.
 - **Sesión:** máximo **8 horas** y se cierra con **30 minutos sin actividad**. Se guarda en la tabla `sesion`, así el cierre de sesión invalida el token. Roles y permisos se leen en cada petición: un cambio de rol o una suspensión aplica de inmediato.
 - **Auditoría:** `INICIO_SESION`, `LOGIN_FALLIDO` (con el usuario capturado, nunca la contraseña) y `CIERRE_SESION`. Las operaciones de CU-02, CU-03 y CU-04 quedan a nombre del empleado en sesión.
-- Valores ajustables en `.env`: `SESION_HORAS`, `SESION_INACTIVIDAD_MIN`, `LOGIN_MAX_INTENTOS`, `LOGIN_BLOQUEO_MIN`.
+- Valores ajustables en `.env`: `LOGIN_ACTIVO`, `SESION_HORAS`, `SESION_INACTIVIDAD_MIN`, `LOGIN_MAX_INTENTOS`, `LOGIN_BLOQUEO_MIN`.
 
 ### Reglas del CU-03
 - Los planes **no se borran**: se desactivan. Un plan inactivo deja de venderse; las membresías ya vendidas no cambian.
@@ -156,6 +159,7 @@ apps/api/
   db/migraciones/0007_codigo_cinco_digitos.sql  código de cliente de 5 dígitos (00001 … 99999)
   db/{migrar,semilla,reiniciar}.ts
   src/main.ts        arranque de la API y validación de la configuración
+  db/migraciones/0008_correo_opcional.sql       el correo del cliente es opcional
   src/auth/          CU-01: login, sesión, guard global de sesión y permisos (@Permisos, @Publico, @SesionActual)
   src/planes/        CU-03: controlador, servicio y DTOs del catálogo de planes
   src/reportes/      CU-10: controlador, servicio, DTOs y cálculos puros (calculos-reporte.ts)

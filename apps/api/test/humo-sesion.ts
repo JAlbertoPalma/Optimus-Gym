@@ -5,7 +5,7 @@
 // Las pruebas describen el comportamiento CORRECTO: si una falla, el error está en el código, no en la prueba.
 import 'dotenv/config';
 import { createHmac } from 'crypto';
-import { empleadoDePrueba, llamarApi, sql, tokenDe } from './sesion-prueba';
+import { base, empleadoDePrueba, llamarApi, sql, tokenDe } from './sesion-prueba';
 
 let ok = 0, fallos = 0;
 function chequear(nombre: string, cond: boolean, extra: unknown = '') {
@@ -23,8 +23,19 @@ const sid = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base
   // ---- Rutas públicas y sin sesión (SF-04) ----
   let r = await conToken(null, 'GET', '/health');
   chequear('/health no exige sesión (pantalla de acceso, FA-05)', r.estado === 200 && r.json.baseDeDatos === 'conectada', r.json);
+  // Con el login apagado (LOGIN_ACTIVO distinto de true) una petición sin token entra como el administrador
+  const loginActivo = (await (await fetch(base + '/config.js')).text()).includes('OG_SIN_LOGIN = null');
+  console.log(`  (login ${loginActivo ? 'encendido' : 'apagado'})`);
+  r = await conToken(null, 'GET', '/api/v1/auth/perfil');
+  if (!loginActivo) {
+    chequear('Login apagado: sin token se entra como administrador', r.estado === 200 && r.json.usuario?.roles?.includes('Administrador'), r.json);
+    r = await conToken(null, 'POST', '/api/v1/auth/logout');
+    chequear('Login apagado: cerrar sesión sin token no falla', r.estado === 200, r.json);
+  } else {
+    chequear('Sin token → 401 SIN_SESION (perfil)', r.estado === 401, r.json);
+  }
   r = await conToken(null, 'GET', '/api/v1/clientes');
-  chequear('Sin token → 401 SIN_SESION', r.estado === 401 && r.json.codigo === 'SIN_SESION', r.json);
+  if (loginActivo) chequear('Sin token → 401 SIN_SESION', r.estado === 401 && r.json.codigo === 'SIN_SESION', r.json);
   r = await conToken('esto.no.es-un-token', 'GET', '/api/v1/clientes');
   chequear('Token mal formado → 401 SESION_EXPIRADA', r.estado === 401 && r.json.codigo === 'SESION_EXPIRADA', r.json);
   // Token con la forma correcta pero firmado con otro secreto: nadie puede fabricar una sesión
@@ -120,8 +131,9 @@ const sid = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base
   // Iniciar el lector de huella exige el permiso de clientes (sin él no se lanza nada en la computadora)
   r = await conToken(tIns, 'POST', '/api/v1/lector/iniciar');
   chequear('Instructor → iniciar el lector de huella: 403', r.estado === 403, r.json);
-  r = await llamarApi('POST', '/api/v1/lector/iniciar', undefined, null);
-  chequear('Iniciar el lector sin sesión → 401', r.estado === 401, r.json);
+  // Con el login apagado esta llamada sí se permite (e iniciaría el lector), así que no se hace
+  if (loginActivo) r = await llamarApi('POST', '/api/v1/lector/iniciar', undefined, null);
+  if (loginActivo) chequear('Iniciar el lector sin sesión → 401', r.estado === 401, r.json);
   r = await conToken(tIns, 'GET', '/api/v1/auth/perfil');
   chequear('Instructor → perfil sí (menú con Panel)', r.estado === 200 && r.json.permisos?.length === 0, r.json);
   // Un cambio de rol aplica en la siguiente petición, sin volver a entrar
