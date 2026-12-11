@@ -52,7 +52,7 @@ a.boton-primario:hover { background: var(--acento-oscuro); }
 .modal button.cerrar { background: none; color: var(--texto-secundario); font-size: 22px; padding: 0 6px; }
 .modal button.cerrar:hover { background: none; color: var(--texto); }
 
-/* ---------- Huellas en el alta: una fila por dedo (índices obligatorios + opcionales) ---------- */
+/* ---------- Huellas en el alta: una fila por dedo (índice derecho obligatorio + opcionales) ---------- */
 .lista-dedos { display: grid; gap: 8px; }
 #app .fila-dedo button { padding: 7px 12px; font-size: 13px; }
 .fila-dedo { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--borde); border-radius: 6px; background: var(--campo); }

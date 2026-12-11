@@ -13,6 +13,10 @@
 #
 #   GET  /estado                         → { listo, sensor }
 #   POST /capturar?titulo=…&detalle=…    → { imagenBase64, ancho, alto, calidad }  (espera el dedo hasta 20 s)
+#        &discreto=1&espera=6            → para el Panel: aviso pequeño abajo y espera corta.
+#                                          Responde 409 si el usuario está en otra ventana (no le quita el foco).
+#        &teclas=1                       → si alguien teclea números (su código de cliente) mientras el aviso tiene el foco,
+#                                          deja de esperar el dedo y responde { teclas } para que el Panel las reciba.
 #   POST /terminar                       → oculta el aviso y regresa el foco a la ventana anterior
 #   POST /detener                        → cierra el servicio
 param(
@@ -33,6 +37,9 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+
+/// Se tecleó algo mientras se esperaba el dedo (ver AvisoLector.TomarTeclas).
+public class HayTeclasException : Exception { }
 
 public static class LectorLaptop {
   const uint HUELLA = 8, POOL_SISTEMA = 1, ACCESO_CRUDO = 0x1;
@@ -112,7 +119,14 @@ public static class LectorLaptop {
         Thread.Sleep(150);
       }
     });
-    if (!t.Wait(esperaMs)) { WinBioCancel(sesion); t.Wait(3000); throw new TimeoutException(); }
+    var reloj = System.Diagnostics.Stopwatch.StartNew();
+    bool fin;
+    while (!(fin = t.Wait(40)) && reloj.ElapsedMilliseconds < esperaMs && !AvisoLector.HayTeclas) { }
+    if (!fin) {
+      WinBioCancel(sesion); t.Wait(3000);
+      if (AvisoLector.HayTeclas) throw new HayTeclasException();
+      throw new TimeoutException();
+    }
     if (t.IsFaulted) throw t.Exception.InnerException;
     if (ConexionPerdida(hr)) throw new SesionPerdida(hr);
     if (hr == unchecked((int)0x80098008)) throw new Exception("Toque rechazado por el sensor (detalle " + rechazo + "). Vuelve a apoyar el dedo.");
@@ -160,10 +174,24 @@ public static class AvisoLector {
   [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
   [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool unir);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cual);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, System.Text.StringBuilder s, int max);
   [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 
-  static Form forma; static Label titulo, detalle; static IntPtr anterior = IntPtr.Zero;
+  static Form forma; static Label titulo, detalle, marca; static bool chico; static IntPtr anterior = IntPtr.Zero;
+  // Números tecleados mientras el aviso tiene el foco: son el código de cliente que alguien escribe en el Panel
+  static readonly System.Text.StringBuilder teclas = new System.Text.StringBuilder();
+  static volatile bool leerTeclas;
+  public static bool HayTeclas { get { lock (teclas) return teclas.Length > 0; } }
+  public static string TomarTeclas() { lock (teclas) { var s = teclas.ToString(); teclas.Clear(); return s; } }
+  static void AlTeclear(object quien, KeyPressEventArgs e) {
+    if (!leerTeclas) return;
+    lock (teclas) if ((e.KeyChar >= '0' && e.KeyChar <= '9') || (e.KeyChar == '\r' && teclas.Length > 0)) teclas.Append(e.KeyChar);
+    e.Handled = true;
+  }
+
   public static bool AlFrenteOk;   // si el aviso quedó como ventana activa en el último Mostrar
 
   public static void Iniciar() {
@@ -174,10 +202,11 @@ public static class AvisoLector {
         TopMost = true, Size = new Size(440, 150), BackColor = Color.FromArgb(31, 41, 51), Text = "Optimus Gym · Lector de huella"
       };
       var barra = new Panel { Dock = DockStyle.Left, Width = 6, BackColor = Color.FromArgb(232, 102, 26) };
-      var marca = new Label { Text = "OPTIMUS GYM · LECTOR DE HUELLA", ForeColor = Color.FromArgb(141, 152, 165), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = false, Location = new Point(26, 16), Size = new Size(400, 18) };
+      marca = new Label { Text = "OPTIMUS GYM · LECTOR DE HUELLA", ForeColor = Color.FromArgb(141, 152, 165), Font = new Font("Segoe UI", 8.5f, FontStyle.Bold), AutoSize = false, Location = new Point(26, 16), Size = new Size(400, 18) };
       titulo = new Label { ForeColor = Color.White, Font = new Font("Segoe UI", 17f, FontStyle.Bold), AutoSize = false, Location = new Point(24, 40), Size = new Size(400, 38) };
       detalle = new Label { ForeColor = Color.FromArgb(201, 209, 218), Font = new Font("Segoe UI", 11f), AutoSize = false, Location = new Point(26, 84), Size = new Size(400, 48) };
       forma.Controls.AddRange(new Control[] { barra, marca, titulo, detalle });
+      forma.KeyPreview = true; forma.KeyPress += AlTeclear;
       var h = forma.Handle; // crea la ventana sin mostrarla
       listo.Set();
       Application.Run();
@@ -186,8 +215,45 @@ public static class AvisoLector {
     listo.WaitOne();
   }
 
-  public static void Mostrar(string t, string d) {
+  // Panel: el aviso solo toma el foco si la ventana activa es el Panel (o ya es el aviso).
+  // Si el usuario está en otra ventana (cobrando, registrando…) se quita del camino y devuelve false.
+  public static bool MostrarDiscreto(string t, bool conTeclas) {
+    bool ok = false;
+    leerTeclas = conTeclas;
     forma.Invoke((Action)(() => {
+      if (forma.Visible && !chico) return;               // otra pantalla está capturando una huella
+      var fg = GetForegroundWindow();
+      // Recién iniciado, Windows puede dar por activa esta misma ventana aunque esté oculta: cuenta la que está debajo
+      if (fg == forma.Handle && !forma.Visible)
+        do fg = GetWindow(fg, 2); while (fg != IntPtr.Zero && !(IsWindowVisible(fg) && Titulo(fg) != ""));
+      if (fg != forma.Handle && !Titulo(fg).Contains("Optimus Gym · Panel")) { forma.Hide(); anterior = IntPtr.Zero; return; }
+      if (fg != forma.Handle) { anterior = fg; Acomodar(true, Screen.FromHandle(fg)); }
+      titulo.Text = t;
+      if (!forma.Visible) forma.Show();
+      AlFrenteOk = AlFrente(forma.Handle);
+      ok = true;
+    }));
+    return ok;
+  }
+
+  static string Titulo(IntPtr h) { var s = new System.Text.StringBuilder(512); GetWindowText(h, s, 512); return s.ToString(); }
+
+  // Tamaño del aviso: pequeño abajo al centro (Panel) o normal a media pantalla
+  static void Acomodar(bool pequeno, Screen pantalla) {
+    chico = pequeno;
+    marca.Visible = detalle.Visible = !pequeno;
+    titulo.Font = new Font("Segoe UI", pequeno ? 9f : 17f, pequeno ? FontStyle.Regular : FontStyle.Bold);
+    titulo.Location = pequeno ? new Point(18, 6) : new Point(24, 40);
+    titulo.Size = pequeno ? new Size(170, 20) : new Size(400, 38);
+    forma.Size = pequeno ? new Size(190, 30) : new Size(440, 150);
+    var a = pantalla.Bounds;
+    forma.Location = new Point(a.Left + (a.Width - forma.Width) / 2, pequeno ? a.Bottom - 34 : a.Top + (a.Height - forma.Height) / 2);
+  }
+
+  public static void Mostrar(string t, string d) {
+    leerTeclas = false; TomarTeclas();
+    forma.Invoke((Action)(() => {
+      if (chico) { forma.Hide(); anterior = IntPtr.Zero; Acomodar(false, Screen.FromHandle(GetForegroundWindow())); }
       titulo.Text = t; detalle.Text = d;
       if (!forma.Visible) { var fg = GetForegroundWindow(); if (fg != forma.Handle) anterior = fg; forma.Show(); }
       AlFrenteOk = AlFrente(forma.Handle);
@@ -258,16 +324,21 @@ try {
     $ruta = $ctx.Request.Url.AbsolutePath.TrimEnd('/'); $metodo = $ctx.Request.HttpMethod
     $origen = $ctx.Request.Headers['Origin']
     if ($origen -and -not ($Origenes -contains $origen)) { Responder $ctx 403 @{ mensaje = 'Origen no permitido' }; continue }
+    $discreto = $false
     try {
       if ($metodo -eq 'OPTIONS') { Responder $ctx 204 $null }
-      elseif ($metodo -eq 'GET' -and $ruta -eq '/estado') { Responder $ctx 200 @{ listo = $true; sensor = $sensor } }
+      elseif ($metodo -eq 'GET' -and $ruta -eq '/estado') { Responder $ctx 200 @{ listo = $true; sensor = $sensor; panel = $true; teclas = $true } }
       elseif ($metodo -eq 'POST' -and $ruta -eq '/capturar') {
         $q = [Web.HttpUtility]::ParseQueryString($ctx.Request.Url.Query)  # UTF-8: respeta los acentos
         $titulo = $q['titulo']; if (-not $titulo) { $titulo = 'Apoya el dedo' }
         $detalle = $q['detalle']; if (-not $detalle) { $detalle = 'Apoya el dedo en el sensor de la laptop' }
-        [AvisoLector]::Mostrar($titulo, $detalle)
+        $discreto = $q['discreto'] -eq '1'
+        $espera = 0; if (-not [int]::TryParse($q['espera'], [ref]$espera) -or $espera -lt 2 -or $espera -gt 60) { $espera = $EsperaSegundos }
+        if ($discreto) {
+          if (-not [AvisoLector]::MostrarDiscreto($titulo, $q['teclas'] -eq '1')) { Responder $ctx 409 @{ mensaje = 'El Panel no está al frente.' }; continue }
+        } else { [AvisoLector]::Mostrar($titulo, $detalle) }
         if (-not [AvisoLector]::AlFrenteOk) { Anotar 'El aviso no pudo ponerse al frente; Windows podría no entregar el toque.' }
-        $img = [LectorLaptop]::Capturar($EsperaSegundos * 1000)
+        $img = [LectorLaptop]::Capturar($espera * 1000)
         $cal = [LectorLaptop]::Calidad($img)
         Responder $ctx 200 @{ imagenBase64 = [Convert]::ToBase64String($img); ancho = [LectorLaptop]::ANCHO; alto = [LectorLaptop]::ALTO; calidad = $cal; avisoAlFrente = [AvisoLector]::AlFrenteOk }
       }
@@ -276,8 +347,14 @@ try {
       else { Responder $ctx 404 @{ mensaje = 'Ruta no encontrada' } }
     } catch {
       $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }
-      [AvisoLector]::Ocultar()
-      if ($e -is [TimeoutException]) { Responder $ctx 408 @{ mensaje = "No se detectó el dedo en $EsperaSegundos segundos."; avisoAlFrente = [AvisoLector]::AlFrenteOk } }
+      if ($e -is [HayTeclasException]) {
+        [AvisoLector]::Ocultar()     # lo que siga tecleando ya llega al navegador
+        Start-Sleep -Milliseconds 60
+        Responder $ctx 200 @{ teclas = [AvisoLector]::TomarTeclas() }
+        continue
+      }
+      if (-not $discreto) { [AvisoLector]::Ocultar() }  # en el Panel se queda, para no parpadear entre espera y espera
+      if ($e -is [TimeoutException]) { Responder $ctx 408 @{ mensaje = "No se detectó el dedo en $espera segundos."; avisoAlFrente = [AvisoLector]::AlFrenteOk } }
       else { Anotar $e.Message; Responder $ctx 500 @{ mensaje = $e.Message } }
     }
   }

@@ -21,9 +21,8 @@ export class ContactoEmergenciaDto {
 }
 
 // Dedos con la numeración estándar ANSI/NIST: 1–5 mano derecha (pulgar → meñique), 6–10 mano izquierda.
-// En el alta son obligatorios los dos índices; los demás dedos son opcionales.
+// En el alta es obligatorio el índice derecho; los demás dedos son opcionales.
 export const DEDO_INDICE_DERECHO = 2;
-export const DEDO_INDICE_IZQUIERDO = 7;
 export const NOMBRES_DEDOS: Record<number, string> = {
   1: 'Pulgar derecho', 2: 'Índice derecho', 3: 'Medio derecho', 4: 'Anular derecho', 5: 'Meñique derecho',
   6: 'Pulgar izquierdo', 7: 'Índice izquierdo', 8: 'Medio izquierdo', 9: 'Anular izquierdo', 10: 'Meñique izquierdo',
@@ -59,6 +58,6 @@ export class RegistrarClienteDto {
   // @ValidateNested + @Type: valida también el objeto interno usando su propio DTO
   @ValidateNested() @Type(() => ContactoEmergenciaDto) contactoEmergencia: ContactoEmergenciaDto;
   @IsOptional() @IsString() @MaxLength(250) observacionesAcceso?: string;
-  // Huellas del alta: los dos índices obligatorios + dedos opcionales. Sin huellas = "Registrar sin huella" (FA-08).
+  // Huellas del alta: el índice derecho obligatorio + dedos opcionales. Sin huellas = "Registrar sin huella" (FA-08).
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => HuellaDto) huellas?: HuellaDto[];
 }

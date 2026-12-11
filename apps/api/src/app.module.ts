@@ -4,6 +4,7 @@
 import 'dotenv/config';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AccesoModule } from './acceso/acceso.module';
 import { AuthModule } from './auth/auth.module';
 import { ClientesModule } from './clientes/clientes.module';
 import { PlanesModule } from './planes/planes.module';
@@ -33,6 +34,8 @@ import { VentasModule } from './ventas/ventas.module';
     VentasModule,
     // CU-03 Administrar membresías → ver planes/planes.module.ts
     PlanesModule,
+    // Saludo del Panel (reconoce al cliente por su huella) → ver acceso/acceso.service.ts
+    AccesoModule,
     // CU-10 Generar reporte de ventas → ver reportes/reportes.module.ts
     ReportesModule,
   ],

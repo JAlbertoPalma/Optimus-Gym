@@ -2,7 +2,7 @@
 
 Sistema de gestión de gimnasio con acceso biométrico. Proyecto Integrador ITSON · RUP · Construcción C1.
 
-**Avance actual: Construcción C1.** CU-01 Iniciar sesión (token JWT + sesión en BD, bloqueo por intentos, inactividad, permisos por rol verificados en la API), CU-03 Administrar membresías (catálogo de planes con días de venta) y CU-10 Generar reporte de ventas (por plan y por día; "Mis ventas de hoy" para Recepción) + migraciones 0006, 0007 (código de cliente de 5 dígitos) y 0008 (correo opcional) + pantallas web de acceso, panel, membresías y reportes con el logo del gimnasio + lector de huella de **prueba** con el sensor de la laptop + **304 pruebas automáticas** en verde.
+**Avance actual: Construcción C1.** CU-01 Iniciar sesión (token JWT + sesión en BD, bloqueo por intentos, inactividad, permisos por rol verificados en la API), CU-03 Administrar membresías (catálogo de planes con días de venta) y CU-10 Generar reporte de ventas (por plan y por día; "Mis ventas de hoy" para Recepción) + migraciones 0006, 0007 (código de cliente de 5 dígitos) y 0008 (correo opcional) + pantallas web de acceso, panel, membresías y reportes con el logo del gimnasio + lector de huella de **prueba** con el sensor de la laptop + **311 pruebas automáticas** en verde.
 
 **Cierre de E1 (`v0.1.0-e1`):** CU-02 Administrar Clientes completo en la API (alta, búsqueda sin distinguir acentos, ficha, edición, enrolamiento y reenrolamiento de huella, baja lógica y reactivación) + CU-04 Registrar venta de membresía (planes, cobro, vigencia por reemplazo y recibo) + migraciones 0001 a 0005 + interfaz web provisional + 117 pruebas automáticas en verde. Hallazgos H-01 a H-04 de CU-04 corregidos. Bitácora de cambios aprobados en [`CAMBIOS.md`](CAMBIOS.md).
 
@@ -35,23 +35,23 @@ npm run db:semilla   # agrega datos iniciales nuevos (ej. permisos por rol y la 
 ## Pruebas
 Con la API encendida, en otra terminal. Las suites se pueden repetir sin reiniciar la base de datos.
 ```bash
-npm run api:probar           # alta (dos índices obligatorios), búsqueda (incluye O-04, sin acentos) → 29 correctas
+npm run api:probar           # alta (índice derecho obligatorio), búsqueda (incluye O-04, sin acentos) → 40 correctas
 npm run api:probar:gestion   # ficha, edición, huella, baja/reactivar → 27 correctas
 npm run api:probar:venta     # CU-04 venta, pagos, duplicados, reemplazo de membresía → 41 correctas
 npm run api:probar:calculos  # CU-04 cálculos (no requiere la API encendida) → 43 correctas
 npm run api:probar:sesion    # CU-01 login, bloqueo, inactividad, cierre y permisos por rol → 46 correctas
 npm run api:probar:planes    # CU-03 alta, validaciones, duplicados, edición, FA-08, días de venta, activar/desactivar → 44 correctas
-npm run api:probar:reportes  # CU-10 totales, desgloses, canceladas, límites del día, rangos, Mi corte → 36 correctas
+npm run api:probar:reportes  # CU-10 totales, desgloses, canceladas, límites del día, rangos, Mi corte → 40 correctas
 npm run api:probar:calculos-reporte  # CU-10 periodos y verificación del corte (no requiere la API) → 27 correctas
 npm run api:probar:comparador # comparador de huellas, simulado y de la laptop (no requiere la API) → 11 correctas
 npm run api:probar:todo      # todas las anteriores en orden
 ```
-Total: **304 pruebas automáticas**. Las suites de C1 crean empleados y planes de prueba con nombre aleatorio y ajustan fechas directo en la BD (para simular inactividad o una venta de ayer). Los planes de prueba quedan desactivados al terminar.
+Total: **311 pruebas automáticas**. Las suites de C1 crean empleados y planes de prueba con nombre aleatorio y ajustan fechas directo en la BD (para simular inactividad o una venta de ayer). Los planes de prueba quedan desactivados al terminar.
 
 ## Huellas y lector de PRUEBA (sensor de la laptop)
 El lector es solo un **puente**: captura la imagen de cada toque y la entrega. La **API** compara (duplicados), cifra (AES-256-GCM) y guarda en `plantilla_biometrica`; el lector no guarda ni compara nada. Cuando llegue el lector definitivo solo se reemplaza el puente. **La versión final usará un lector de huella con su SDK**; por ahora se usa el sensor Goodix (USB 27C6:5503) de Windows, que entrega imágenes de 80×64 píxeles.
 
-- **Alta del cliente:** los dos **índices (derecho e izquierdo) son obligatorios**; los demás dedos son opcionales ("+ Agregar dedo"). Si el cliente no puede registrar huella, **Registrar sin huella** con el motivo en Observaciones de acceso (FA-08).
+- **Alta del cliente:** el **índice derecho es obligatorio**; los demás dedos son opcionales ("+ Agregar dedo"). Si el cliente no puede registrar huella, **Registrar sin huella** con el motivo en Observaciones de acceso (FA-08).
 - **Capturar:** cada dedo tiene su botón. Si el lector no está corriendo, la pantalla lo inicia (`POST /api/v1/lector/iniciar`) y Windows pide permiso de administrador una vez (solo a esos programas les entrega la imagen). El servicio corre oculto; al capturar aparece un aviso pequeño al frente ("Índice derecho · toque 1 de 3") y al terminar regresa el foco al navegador. Cada dedo son 3 toques: levántalo y muévelo un poco entre toques.
 - **Detenerlo:** `herramientas/lector-laptop/detener-lector.cmd`. Bitácora: `%TEMP%\optimusgym-lector.log`.
 - **Equipos sin sensor (solo desarrollo):** abre `index.html?huellaSimulada` y "Capturar" genera plantillas aleatorias sin lector.
@@ -79,7 +79,7 @@ Limitaciones del sensor de la laptop: solo ve unos 4×3 mm del dedo y cada compa
 
 | Método | Ruta | Qué hace | CU-02 |
 |---|---|---|---|
-| POST | `/clientes` | Registrar cliente (`huellas`: índice derecho 2 e izquierdo 7 obligatorios + opcionales; o sin huellas con motivo) | FB-01, FA-08 |
+| POST | `/clientes` | Registrar cliente (`huellas`: índice derecho 2 obligatorio + opcionales; o sin huellas con motivo) | FB-01, FA-08 |
 | GET | `/clientes?q=&estatus=` | Buscar / listar | SF-01 |
 | GET | `/clientes/:codigo` | Ficha del cliente | — |
 | PATCH | `/clientes/:codigo` | Editar datos (solo lo enviado) | SF-02 |
@@ -114,7 +114,11 @@ Limitaciones del sensor de la laptop: solo ve unos 4×3 mm del dedo y cada compa
 | GET | `/reportes/ventas/detalle?…&pagina=` | Listado paginado (20), incluye canceladas | SF-03 (`reportes.ver`) |
 | GET | `/reportes/mi-corte` | Ventas propias de hoy (pantalla "Mis ventas de hoy") | FA-05 (`reportes.ver_propio`) |
 
-Pantallas: `login.html`, `panel.html`, `index.html` (clientes), `venta.html` (o `venta.html?cliente=00001`), `planes.html`, `reportes.html`. El menú muestra solo las opciones del rol.
+| Método | Ruta | Qué hace | Permiso |
+|---|---|---|---|
+| POST | `/acceso/saludo` | Saludo del Panel: de quién es la huella (o el código) y cuántos días le quedan (solo informa; no guarda la visita ni abre el torniquete) | `clientes.gestionar` o `ventas.registrar` |
+
+Pantallas: `login.html`, `panel.html` (espera la huella o, si se activa, el código del cliente y lo saluda), `index.html` (clientes), `venta.html` (o `venta.html?cliente=00001`), `planes.html`, `reportes.html`. El menú muestra solo las opciones del rol.
 
 ### Reglas del CU-01
 - **Contraseñas** con hash Argon2 (desde E1). Mismo mensaje si el usuario no existe o la contraseña está mal; el usuario se busca sin distinguir mayúsculas.

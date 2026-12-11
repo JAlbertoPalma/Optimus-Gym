@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <!-- El lector reconoce esta ventana por su título; si cambia, cámbialo también en servicio-lector.ps1 -->
   <title>Optimus Gym · Panel</title>
   <link rel="stylesheet" href="c1.css">
   <script src="config.js"></script>
@@ -21,6 +22,19 @@
         <div><h1 id="saludo">Panel</h1><p class="subtitulo">Elige una opción del menú.</p></div>
       </header>
       <div id="aviso" class="aviso error" role="alert" hidden>No cuenta con permisos para realizar esta acción.</div>
+      <!-- Espera la huella del cliente al llegar, lo saluda y le dice cuántos días le quedan (panel.js) -->
+      <section id="bienvenida" class="tarjeta bienvenida" aria-live="polite" hidden>
+        <div class="bv-circulo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 11v3a9 9 0 0 1-1.2 4.5M8 20a12 12 0 0 0 1-5v-4a3 3 0 0 1 6 0v3a15 15 0 0 1-1 6M5 16a9 9 0 0 0 .5-3v-2a6.5 6.5 0 0 1 11.5-4.1M18.5 10.5v3a20 20 0 0 1-.6 4.5M4 8a9 9 0 0 1 14-3.5"/></svg></div>
+        <div><h2>Bienvenido a Optimus Gym</h2><p>Conectando con el lector…</p></div>
+      </section>
+      <!-- Alternativa a la huella: el cliente escribe su código. Recepción la activa o desactiva con el interruptor (panel.js) -->
+      <div id="entrada-codigo" class="tarjeta entrada-codigo" hidden>
+        <label class="interruptor"><input id="permitir-codigo" type="checkbox" role="switch"><span class="riel" aria-hidden="true"></span>Permitir código de cliente</label>
+        <form id="form-codigo" autocomplete="off" hidden>
+          <input id="codigo-cliente" inputmode="numeric" maxlength="5" placeholder="Código de 5 dígitos" aria-label="Código de cliente">
+          <button class="boton-primario">Aceptar</button>
+        </form>
+      </div>
       <div id="accesos" class="indicadores"></div>
     </main>
   </div>
@@ -43,5 +57,7 @@
       document.querySelector('#accesos').innerHTML = html || '<p class="nota">Tu rol aún no tiene opciones en esta versión.</p>';
     })();
   </script>
+  <script src="huella.js"></script>
+  <script src="panel.js"></script>
 </body>
 </html>

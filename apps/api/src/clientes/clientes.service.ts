@@ -11,7 +11,7 @@ import { CifradoService } from '../comun/cifrado.service';
 import { ErrorNegocio } from '../comun/errores';
 import { CALIDAD_MINIMA, ComparadorHuellasService } from '../huellas/comparador-huellas.service';
 import { ActualizarClienteDto, DarDeBajaDto } from './gestionar-cliente.dto';
-import { DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO, HuellaDto, IdentificarHuellaDto, NOMBRES_DEDOS, RegistrarClienteDto } from './registrar-cliente.dto';
+import { DEDO_INDICE_DERECHO, HuellaDto, IdentificarHuellaDto, NOMBRES_DEDOS, RegistrarClienteDto } from './registrar-cliente.dto';
 
 // O-04: letras con acento y su equivalente sin acento (misma posición en ambas cadenas).
 // Se usan en SQL (translate) y en TypeScript (normalizarTexto) para que los dos lados coincidan.
@@ -50,14 +50,12 @@ export class ClientesService {
       throw new ErrorNegocio('MOTIVO_REQUERIDO', 'Sin huella, debes registrar el motivo en Observaciones de acceso', 422,
         { observacionesAcceso: 'Obligatorio cuando no se enrola huella' });
 
-    // Con huellas: los dos índices son obligatorios, sin dedos repetidos, y cada una con calidad mínima (FA-02)
+    // Con huellas: el índice derecho es obligatorio, sin dedos repetidos, y cada una con calidad mínima (FA-02)
     const plantillas: { dedo: number; calidad: number; bytes: Buffer }[] = [];
     if (huellas.length) {
       const dedos = huellas.map((h) => h.dedo);
-      const faltan = [DEDO_INDICE_DERECHO, DEDO_INDICE_IZQUIERDO].filter((d) => !dedos.includes(d));
-      if (faltan.length)
-        throw new ErrorNegocio('HUELLAS_OBLIGATORIAS', `Falta capturar: ${faltan.map((d) => NOMBRES_DEDOS[d]).join(' y ')}. Los dos índices son obligatorios.`, 422,
-          { huellas: 'Captura el índice derecho y el índice izquierdo' });
+      if (!dedos.includes(DEDO_INDICE_DERECHO))
+        throw new ErrorNegocio('HUELLAS_OBLIGATORIAS', 'Falta capturar el índice derecho, que es obligatorio.', 422, { huellas: 'Captura el índice derecho' });
       const repetido = dedos.find((d, i) => dedos.indexOf(d) !== i);
       if (repetido) throw new ErrorNegocio('DEDO_REPETIDO', `El dedo ${NOMBRES_DEDOS[repetido]} viene dos veces`, 422);
       for (const h of huellas) {
@@ -201,17 +199,17 @@ export class ClientesService {
     if (invalida) throw new ErrorNegocio('DATOS_INVALIDOS', invalida, 422);
 
     const guardadas = await this.ds.query(
-      `SELECT pb.plantilla_cifrada, pb.vector_inicializacion, p.codigo, trim(p.nombres || ' ' || p.apellido_paterno) AS nombre
+      `SELECT pb.plantilla_cifrada, pb.vector_inicializacion, p.codigo, p.nombres, trim(p.nombres || ' ' || p.apellido_paterno) AS nombre
          FROM plantilla_biometrica pb JOIN cliente c USING (id_persona) JOIN persona p USING (id_persona)
         WHERE pb.activa = true AND pb.formato_plantilla = $1`, [this.comparador.formato(plantilla)]);
-    let mejor: { codigo: string; nombre: string; sim: number } | null = null;
+    let mejor: { codigo: string; nombres: string; nombre: string; sim: number } | null = null;
     for (const g of guardadas) {
       const sim = this.comparador.similitud(plantilla, this.cifrado.descifrar(g.plantilla_cifrada, g.vector_inicializacion));
-      if (sim >= this.comparador.umbral(plantilla) && sim > (mejor?.sim ?? 0)) mejor = { codigo: g.codigo, nombre: g.nombre, sim };
+      if (sim >= this.comparador.umbral(plantilla) && sim > (mejor?.sim ?? 0)) mejor = { codigo: g.codigo, nombres: g.nombres, nombre: g.nombre, sim };
       await new Promise((r) => setImmediate(r)); // comparar es pesado: deja atender otras peticiones entre huella y huella
     }
     if (!mejor) throw new ErrorNegocio('HUELLA_NO_ENCONTRADA', 'Ningún cliente tiene registrada esa huella', 404);
-    return { codigo: mejor.codigo, nombre: mejor.nombre, similitud: Math.round(mejor.sim) };
+    return { codigo: mejor.codigo, nombres: mejor.nombres, nombre: mejor.nombre, similitud: Math.round(mejor.sim) };
   }
 
   /** FA-06: valida la fecha de nacimiento. La usan el alta (registrarCliente) y la edición (actualizarCliente). */

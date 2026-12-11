@@ -31,7 +31,7 @@ const NOMBRES_DEDOS = {
   1: 'Pulgar derecho', 2: 'Índice derecho', 3: 'Medio derecho', 4: 'Anular derecho', 5: 'Meñique derecho',
   6: 'Pulgar izquierdo', 7: 'Índice izquierdo', 8: 'Medio izquierdo', 9: 'Anular izquierdo', 10: 'Meñique izquierdo',
 };
-const DEDOS_OBLIGATORIOS = [2, 7];
+const DEDOS_OBLIGATORIOS = [2];
 const TOQUES = 3;
 // Solo desarrollo, para equipos sin sensor: index.html?huellaSimulada genera plantillas aleatorias sin lector.
 const HUELLA_SIMULADA = new URLSearchParams(location.search).has('huellaSimulada');
@@ -299,14 +299,14 @@ function pantallaNuevo() {
     if (r.ok) { recienRegistrado = r.json.codigo; location.hash = '#/cliente/' + encodeURIComponent(r.json.codigo); }
   }
 
-  // Registrar: con los dos índices (y los dedos opcionales que se hayan capturado)
+  // Registrar: con el índice derecho (y los dedos opcionales que se hayan capturado)
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!completos(form)) return;
     const faltan = DEDOS_OBLIGATORIOS.filter((d) => !capturadas.has(d));
     if (faltan.length) {
       mostrarRespuesta(form, false, { mensaje: `Falta capturar: ${faltan.map((d) => NOMBRES_DEDOS[d]).join(' y ')}. Si el cliente no puede registrar huella, usa "Registrar sin huella".`,
-        campos: { huellas: 'Captura el índice derecho y el índice izquierdo' } });
+        campos: { huellas: 'Captura el índice derecho' } });
       return;
     }
     enviar({ ...datos(), huellas: dedos.filter((d) => capturadas.has(d)).map((d) => capturadas.get(d)) }, form.querySelector('#btn-registrar'));

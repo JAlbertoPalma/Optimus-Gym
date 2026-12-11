@@ -53,6 +53,29 @@ svg.icono { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: curre
 .indicador .etiqueta { color: var(--texto-secundario); font-size: 12px; text-transform: uppercase; letter-spacing: .4px; }
 .indicador .valor { font-size: 24px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .indicador .detalle { color: var(--texto-secundario); font-size: 12px; }
+/* Panel: tarjeta que espera la huella del cliente */
+.bienvenida { display: flex; align-items: center; gap: 26px; min-height: 180px; margin-bottom: 18px; padding: 24px 30px; border-left: 5px solid var(--tono, var(--acento)); }
+.bienvenida > div:nth-child(2) { flex: 1; min-width: 0; }
+.bienvenida h2 { margin: 0; font-size: 30px; font-weight: 800; overflow-wrap: anywhere; }
+.bienvenida p { margin: 4px 0 0; font-size: 18px; color: var(--texto-secundario); }
+.bv-circulo { width: 124px; height: 124px; border-radius: 50%; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--acento-suave); color: var(--tono, var(--acento)); font-size: 14px; }
+.bv-circulo svg { width: 64px; height: 64px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.bv-circulo strong { font-size: 46px; line-height: 1; font-weight: 800; }
+.bienvenida.verde { --tono: var(--verde); } .bienvenida.verde .bv-circulo { background: var(--verde-suave); }
+.bienvenida.ambar { --tono: var(--ambar); } .bienvenida.ambar .bv-circulo { background: var(--ambar-suave); }
+.bienvenida.rojo { --tono: var(--rojo); } .bienvenida.rojo .bv-circulo { background: var(--rojo-suave); }
+.bienvenida.gris { --tono: #8d98a5; } .bienvenida.gris .bv-circulo { background: #eceff2; }
+/* Panel: código de cliente en lugar de la huella, con su interruptor */
+.entrada-codigo { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; min-height: 74px; margin-bottom: 18px; }
+.entrada-codigo form { display: flex; gap: 10px; }
+.entrada-codigo form input { width: 230px; font-size: 18px; }
+.interruptor { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 15px; cursor: pointer; }
+.interruptor input { position: absolute; width: 1px; height: 1px; padding: 0; opacity: 0; }
+.riel { position: relative; width: 46px; height: 26px; border-radius: 13px; flex-shrink: 0; background: #b4bcc5; transition: background .15s; }
+.riel::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.interruptor input:checked + .riel { background: var(--verde); }
+.interruptor input:checked + .riel::after { transform: translateX(20px); }
+.interruptor input:focus-visible + .riel { outline: 2px solid var(--acento); outline-offset: 2px; }
 a.acceso-directo { text-decoration: none; color: inherit; padding: 20px; transition: border-color .12s, box-shadow .12s; }
 a.acceso-directo:hover { border-color: var(--acento); box-shadow: 0 4px 14px rgba(28, 39, 51, .08); }
 .acceso-directo .valor { font-size: 18px; margin-top: 12px; }

@@ -6,5 +6,6 @@ import { VentasService } from './ventas.service';
 @Module({
   controllers: [VentasController],
   providers: [VentasService],
+  exports: [VentasService],
 })
 export class VentasModule {}

@@ -1,4 +1,5 @@
-// Optimus Gym · captura de huella con el lector. Lo usan index.html (alta y enrolamiento) y venta.html (buscar por huella).
+// Optimus Gym · captura de huella con el lector. Lo usan index.html (alta y enrolamiento),
+// venta.html (buscar por huella) y panel.html (saludo al cliente).
 // El lector es solo un PUENTE: el servicio local (herramientas/lector-laptop) captura la imagen de cada toque
 // y la entrega; la pantalla la manda a la API, que compara, cifra y guarda en la BD.
 // SOLO PARA DEMOSTRACIÓN usa el sensor de la laptop; la versión final usará un lector real con su SDK.
@@ -32,13 +33,15 @@ function dibujarToque(canvas, t) {
   ctx.putImageData(img, 0, 0);
 }
 
-/** Espera un toque en el sensor y devuelve su imagen. Mientras, el lector muestra un aviso con titulo y detalle. */
-async function capturarToque(titulo, detalle) {
+/** Espera un toque en el sensor y devuelve su imagen. Mientras, el lector muestra un aviso con titulo y detalle.
+ *  opciones (panel.html): discreto = aviso pequeño; espera = segundos; teclas = 1 para recibir
+ *  los números que se tecleen mientras tanto (devuelve { teclas } en lugar del toque). El error lleva .estado (HTTP). */
+async function capturarToque(titulo, detalle, opciones = {}) {
   let r;
-  try { r = await fetch(`${LECTOR}/capturar?${new URLSearchParams({ titulo, detalle })}`, { method: 'POST' }); }
+  try { r = await fetch(`${LECTOR}/capturar?${new URLSearchParams({ titulo, detalle, ...opciones })}`, { method: 'POST' }); }
   catch { throw new Error('Se perdió la conexión con el lector de huella. Vuelve a intentar.'); }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.mensaje || 'El lector de huella no respondió (' + r.status + ')');
+  if (!r.ok) throw Object.assign(new Error(j.mensaje || 'El lector de huella no respondió (' + r.status + ')'), { estado: r.status });
   return j;
 }
 /** Oculta el aviso del lector y regresa el foco al navegador. */

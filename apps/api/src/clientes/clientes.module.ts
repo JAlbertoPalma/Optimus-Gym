@@ -10,6 +10,7 @@ import { ClientesService } from './clientes.service';
 
 @Module({
   controllers: [ClientesController],
+  exports: [ClientesService],
   providers: [ClientesService, CifradoService, ComparadorHuellasService],
 })
 export class ClientesModule {}
